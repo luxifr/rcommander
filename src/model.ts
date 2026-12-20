@@ -28,7 +28,7 @@ export interface Config {
   values: Settings;
   file: Settings;
   overrides: Key[];
-  environment: Partial<Settings>;
+  environment: Partial<Record<Key, string>>;
 }
 
 export const filename = z.string().min(1).refine(
@@ -51,7 +51,6 @@ export type Transfer = z.infer<typeof transfer>;
 export const join = (path: string, name: string) => path ? `${path}/${name}` : name;
 export const address = (item: Place) => `${item.remote}:${item.path}`;
 export const basename = (item: Place) => item.path.split("/").at(-1)!;
-export type Remote = string;
 export interface Entry extends Source { name: string; size: number; modified: string }
 export interface Stats {
   bytes: number; totalBytes: number; speed: number; transfers: number;

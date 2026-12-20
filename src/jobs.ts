@@ -73,8 +73,14 @@ export function enqueue(requests: Request[], previous?: Job) {
 }
 
 export function acknowledge(job: Job) {
+  const previous = job.acknowledged;
   job.acknowledged = true;
-  save();
+  try {
+    save();
+  } catch (err) {
+    job.acknowledged = previous;
+    throw err;
+  }
 }
 
 export function recover() {

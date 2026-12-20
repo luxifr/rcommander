@@ -17,7 +17,7 @@ export function resolveConfig(raw: unknown, env = process.env): Config {
   const document = z.record(z.string(), z.unknown()).parse(raw);
   const file: Record<string, unknown> = { ...defaults };
   const overrides: Key[] = [];
-  const environment: Record<string, unknown> = {};
+  const environment: Config["environment"] = {};
   for (const [name, value] of Object.entries(document)) {
     const key = z.enum(keys).parse(name);
     if (typeof value === "object") {
@@ -30,17 +30,16 @@ export function resolveConfig(raw: unknown, env = process.env): Config {
   for (const key of keys) {
     const value = env[envName(key)];
     if (value === undefined) continue;
-    const parsed = typeof defaults[key] === "string" ? value : parse(value);
-    environment[key] = parsed;
-    if (!overrides.includes(key)) effective[key] = parsed;
+    environment[key] = value;
+    if (!overrides.includes(key)) effective[key] = typeof defaults[key] === "string" ? value : parse(value);
   }
   return {
     file: settings.parse(file), values: settings.parse(effective),
-    environment: settings.partial().parse(environment), overrides,
+    environment, overrides,
   };
 }
 
-export let config = resolveConfig(existsSync(path) ? parse(readFileSync(path, "utf8")) : {});
+export let config = resolveConfig(existsSync(path) ? parse(readFileSync(path, "utf8")) ?? {} : {});
 
 export function saveConfig(body: unknown) {
   const { file, overrides } = z.object({ file: settings, overrides: z.array(z.enum(keys)) }).parse(body);

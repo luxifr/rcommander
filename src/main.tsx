@@ -1,0 +1,286 @@
+import { useEffect, useRef, useState, type ReactNode } from "react";
+import { createRoot } from "react-dom/client";
+import { ArrowLeftRight, ChevronRight, CircleHelp, Settings2, ShoppingBasket, X } from "lucide-react";
+import { EvaShell } from "./components/evangelion/shell";
+import { playSfx, setSfxEnabled } from "./components/evangelion/sfx";
+import { address, basename, defaults, join, type Config, type Entry, type Job, type Place, type Source } from "./model";
+import { api, useJobs, useMobile } from "./client";
+import { Pane, usePane } from "./Pane";
+import { History, Monitor } from "./Monitor";
+import { SettingsForm } from "./Settings";
+import "./style.css";
+
+const keys = ["Help", "Basket", "View", "Rename", "Copy", "Move", "Mkdir", "Delete", "Settings", "History"] as const;
+type Action = typeof keys[number];
+type Modal =
+  | { title: "Help" | "Basket" | "Settings" | "History" }
+  | { title: "View"; item: Source }
+  | { title: "Mkdir" | "Rename"; place: Place; item?: Source }
+  | { title: "Copy" | "Move" | "Delete"; sources: Source[]; destination?: Place; basket: boolean }
+  | { title: "Retry"; job: Job };
+
+function Dialog({ title, close, children, error }: {
+  title: string; close: () => void; children: ReactNode; error: string;
+}) {
+  const dialog = useRef<HTMLDialogElement>(null);
+  useEffect(() => { dialog.current?.showModal(); }, []);
+  return <dialog ref={dialog} onCancel={e => { e.preventDefault(); close(); }} aria-label={title}>
+    <header><h2>{title}</h2><button title="Close (Esc)" onClick={close}><X /></button></header>
+    {error && <div role="alert" className="problem">{error}</div>}
+    <div className="body">{children}</div>
+  </dialog>;
+}
+
+function Preview({ item }: { item: Source }) {
+  const [text, set] = useState("Loading…");
+  useEffect(() => {
+    api<string>("view", item).then(set).catch(e => set(String(e)));
+  }, [item]);
+  return <><h3>{address(item)}</h3>Text preview · first 64 KiB<pre>{text}</pre></>;
+}
+
+function Load() {
+  const [data, set] = useState<[Config, string[]]>();
+  const [error, fail] = useState("");
+  useEffect(() => {
+    Promise.all([api<Config>("config"), api<string[]>("remotes")]).then(set).catch(e => fail(String(e)));
+  }, []);
+  if (!data) return <EvaShell theme={defaults.theme}><div className="message">
+    {error || "Connecting to rclone…"}{error && <button className="eu-btn" onClick={() => location.reload()}>Reconnect</button>}
+  </div></EvaShell>;
+  return <Commander initial={data[0]} remotes={data[1]} />;
+}
+
+function Commander({ initial, remotes }: { initial: Config; remotes: string[] }) {
+  const [config, setConfig] = useState(initial);
+  const opts = config.values;
+  const mobile = useMobile();
+  const [side, focus] = useState(0);
+  const [revision, refresh] = useState(0);
+  const [basket, setBasket] = useState<Source[]>([]);
+  const [modal, setModal] = useState<Modal>();
+  const [error, fail] = useState("");
+  const [busy, lock] = useState(false);
+  const dragging = useRef<Source[]>([]);
+  const feed = useJobs(opts.pollMs);
+  const completed = feed.jobs.find(job => job.finished)?.id;
+  const left = usePane(remotes.includes(opts.leftRemote) ? opts.leftRemote : remotes[0] || "", opts.showHidden, revision);
+  const right = usePane(remotes.includes(opts.rightRemote) ? opts.rightRemote : remotes[1] || remotes[0] || "", opts.showHidden, revision);
+  const panes = [left, right];
+  const current = panes[side];
+  const other = panes[1 - side];
+  useEffect(() => { if (completed) refresh(n => n + 1); }, [completed]);
+  useEffect(() => { setSfxEnabled(opts.sound); }, [opts.sound]);
+  useEffect(() => {
+    const shell = document.querySelector<HTMLElement>(".eu-shell")!;
+    shell.style.setProperty("--text", `${opts.fontSize}px`);
+    shell.style.setProperty("--eu-accent", opts.accent);
+    shell.dataset.density = opts.density;
+  }, [opts]);
+
+  function show(next?: Modal) {
+    fail(""); setModal(next);
+    if (next) playSfx("select");
+    else current.list.current?.focus();
+  }
+  async function submit(work: () => Promise<unknown>, stay = false) {
+    if (busy) return;
+    lock(true); fail("");
+    try {
+      await work();
+      if (!stay) show();
+      playSfx("confirm");
+      feed.refresh();
+    } catch (err) {
+      fail(String(err));
+      playSfx("alert");
+    } finally { lock(false); }
+  }
+  function toggleBasket(item: Source) {
+    setBasket(items => items.some(i => address(i) === address(item))
+      ? items.filter(i => address(i) !== address(item)) : [...items, item]);
+  }
+  function addMarked() {
+    setBasket(items => Array.from(new Map([...items, ...current.sources].map(i => [address(i), i])).values()));
+    current.mark([]);
+  }
+  function open(item: Entry) {
+    if (item.dir) current.go(item.path);
+    else show({ title: "View", item });
+  }
+  function switchPane() {
+    focus(1 - side);
+    other.list.current?.focus();
+  }
+  function disabled(action: Action) {
+    if (action === "Settings" || action === "History" || action === "Help" || action === "Basket") return false;
+    if (!current.place.remote) return true;
+    if (action === "Mkdir") return false;
+    if (action === "Copy" || action === "Move" || action === "Delete") return mobile ? !basket.length : !current.sources.length;
+    return !current.current;
+  }
+  function invoke(title: Action) {
+    if (disabled(title)) return;
+    switch (title) {
+      case "View": open(current.current); break;
+      case "Rename": show({ title, item: current.current, place: current.place }); break;
+      case "Mkdir": show({ title, place: current.place }); break;
+      case "Delete": show({ title, sources: mobile ? basket : current.sources, basket: mobile }); break;
+      case "Copy": case "Move":
+        show({ title, sources: mobile ? basket : current.sources, destination: mobile ? current.place : other.place, basket: mobile });
+        break;
+      default: show({ title });
+    }
+  }
+  useEffect(() => {
+    function key(e: KeyboardEvent) {
+      if (modal || e.altKey || e.metaKey || e.target instanceof HTMLInputElement) return;
+      if (e.target instanceof HTMLSelectElement && ["ArrowUp", "ArrowDown", "Enter", " "].includes(e.key)) return;
+      if (e.ctrlKey) {
+        if (e.key === "r") current.refresh();
+        else if (e.key === "a") current.mark(current.rows.map(f => f.path));
+        else if (e.key === "u") {
+          left.go(right.place.path, right.place.remote);
+          right.go(left.place.path, left.place.remote);
+          switchPane();
+        } else return;
+      } else if (/^F([1-9]|10)$/.test(e.key)) {
+        invoke(e.shiftKey && e.key === "F6" ? "Rename" : keys[Number(e.key.slice(1)) - 1]);
+      } else if (e.key === "Tab") switchPane();
+      else if (e.key === "/") current.search.current?.focus();
+      else if (e.key === "Escape") { current.mark([]); current.filterBy(""); }
+      else if (e.key === "Backspace" && current.place.path) current.up();
+      else if (e.key === "Delete") invoke("Delete");
+      else if (current.current) {
+        const i = current.index;
+        const steps: Record<string, number> = { ArrowDown: i + 1, ArrowUp: i - 1, PageDown: i + 10, PageUp: i - 10, Home: 0, End: current.rows.length - 1 };
+        if (Object.hasOwn(steps, e.key)) {
+          current.point(Math.max(0, Math.min(current.rows.length - 1, steps[e.key])));
+          current.list.current?.focus();
+        } else if (e.key === "Enter") {
+          if (e.target instanceof HTMLButtonElement && !e.target.closest(".listing")) return;
+          open(current.current);
+        } else if (e.key === "Insert" || e.key === " ") {
+          if (mobile) toggleBasket(current.current);
+          else current.toggle(current.current);
+          if (e.key === "Insert") current.point(Math.min(i + 1, current.rows.length - 1));
+        } else return;
+      } else return;
+      e.preventDefault();
+    }
+    window.addEventListener("keydown", key);
+    return () => window.removeEventListener("keydown", key);
+  });
+  const transferWarning = opts.overwrite ? "Existing files may be overwritten." : "Existing files are protected against changes.";
+  return <EvaShell theme={opts.theme} postProcessing={opts.glow} className="console">
+    <div className="top">
+      <h1>R<span>COMMANDER</span></h1>
+      <button className="route" title="Switch active pane (Tab)" onClick={switchPane}>
+        <ArrowLeftRight /> <span>{current.place.remote}:</span><ChevronRight /><span>{other.place.remote}:</span>
+      </button>
+      <button className="basket" title="Basket (F2)" onClick={() => invoke("Basket")}><ShoppingBasket /><span>Basket</span> <b>{basket.length}</b></button>
+      <button title="Help (F1)" onClick={() => invoke("Help")}><CircleHelp /></button>
+      <button title="Settings (F9)" onClick={() => invoke("Settings")}><Settings2 /></button>
+    </div>
+    {mobile && !!remotes.length && <nav className="tabs">{panes.map((p, i) =>
+      <button key={i} aria-pressed={side === i} onClick={() => focus(i)}>{i ? "B" : "A"} · {p.place.remote}:</button>)}</nav>}
+    {!remotes.length ? <div className="message empty">No remotes found. Configure a remote with rclone config and restart RCommander.</div> :
+      <main>{panes.map((pane, i) => (!mobile || i === side) &&
+        <Pane key={i} label={i ? "B" : "A"} pane={pane} active={i === side} activate={() => focus(i)}
+          remotes={remotes} mobile={mobile} basket={basket} toggleBasket={toggleBasket}
+          open={item => { if (item.dir) pane.go(item.path); else show({ title: "View", item }); }}
+          drag={items => { dragging.current = items; }} drop={(destination, move) => {
+            if (dragging.current.length) show({ title: move ? "Move" : "Copy", sources: dragging.current, destination, basket: false });
+          }} />)}
+      </main>}
+    <Monitor feed={feed} expand={() => invoke("History")} />
+    <nav className="keys">
+      {keys.map((action, i) => (!mobile || ["Basket", "Copy", "Move", "Mkdir", "Delete"].includes(action)) &&
+        <button key={action} disabled={disabled(action)} onClick={() => invoke(action)}>
+          {!mobile && <kbd>F{i + 1}</kbd>}{action}{mobile && (action === "Copy" || action === "Move") && " here"}
+        </button>)}
+    </nav>
+    {modal && <Dialog key={modal.title} title={modal.title} close={() => { if (!busy) show(); }} error={error}>
+      {modal.title === "Help" && <>
+        <h3>File commander</h3>
+        <p>Double-click to open. Mark files with the boxes or Ctrl-click. Shift-click selects a range. Copy and Move target the opposite directory. Drag across panes to copy, hold Shift to move.</p>
+        <p>On small screens, tap a name to open it. Tick boxes to collect sources across directories, navigate to the destination, then choose Copy here or Move here. Delete acts on the whole basket.</p>
+        <dl>{[["Tab", "Switch pane"], ["↑ ↓ / PgUp PgDn", "Move cursor"], ["Enter / Backspace", "Open / parent"], ["Space / Insert", "Mark / mark and advance"], ["Ctrl+A / Esc", "Mark all / clear"], ["/", "Filter"], ["Ctrl+R / Ctrl+U", "Refresh / swap panes"], ["Shift+F6", "Rename"], ...keys.map((k, i) => [`F${i + 1}`, k])].map(([k, desc]) => <div key={k}><dt>{k}</dt><dd>{desc}</dd></div>)}</dl>
+      </>}
+      {modal.title === "Settings" && <SettingsForm config={config} remotes={remotes} busy={busy}
+        save={next => submit(async () => setConfig(await api<Config>("config", next, "PUT")))} />}
+      {modal.title === "History" && <History feed={feed} retry={job => show({ title: "Retry", job })}
+        ack={job => submit(() => api(`jobs/${job.id}/ack`, {}), true)} />}
+      {modal.title === "View" && <>
+        <Preview item={modal.item} />
+        <div className="actions">
+          <button className="eu-btn" onClick={() => show({ title: "Rename", place: current.place, item: modal.item })}>Rename</button>
+          <button className="eu-btn" onClick={() => toggleBasket(modal.item)}>{basket.some(i => address(i) === address(modal.item)) ? "Remove from" : "Add to"} basket</button>
+        </div>
+      </>}
+      {modal.title === "Basket" && <>
+        {!basket.length && <p>Basket empty. Mark sources, then navigate to the destination.</p>}
+        {basket.map(item => <div className="basket-line" key={address(item)}>{address(item)}
+          <button title="Remove" onClick={() => toggleBasket(item)}><X /></button>
+        </div>)}
+        <h3>Destination · {address(current.place)}</h3>
+        <div className="actions">
+          {!mobile && <button className="eu-btn" disabled={!current.sources.length} onClick={addMarked}>Add selection</button>}
+          <button className="eu-btn" disabled={!basket.length} onClick={() => setBasket([])}>Clear</button>
+          <button className="eu-btn" disabled={basket.length !== 1} onClick={() => {
+            const item = basket[0];
+            show({ title: "Rename", item, place: { remote: item.remote, path: item.path.split("/").slice(0, -1).join("/") } });
+          }}>Rename</button>
+          {(["Copy", "Move"] as const).map(title => <button key={title} className="eu-btn" disabled={!basket.length}
+            onClick={() => show({ title, sources: basket, destination: current.place, basket: true })}>{title} here</button>)}
+        </div>
+      </>}
+      {(modal.title === "Mkdir" || modal.title === "Rename") && <form onSubmit={e => {
+        e.preventDefault();
+        const name = String(new FormData(e.currentTarget).get("name"));
+        void submit(async () => {
+          if (modal.item) {
+            const item = modal.item;
+            await api("rename", { item, name });
+            setBasket(items => items.filter(i => address(i) !== address(item)));
+          }
+          else {
+            await api("mkdir", { ...modal.place, path: join(modal.place.path, name), dir: true });
+            refresh(n => n + 1);
+          }
+        });
+      }}>
+        <p>{address(modal.place)}</p>
+        <input autoFocus required name="name" aria-label="Name" placeholder="Name" defaultValue={modal.item ? basename(modal.item) : ""} />
+        {modal.item && <p>{transferWarning}</p>}
+        <div className="actions"><button className="eu-btn" data-variant="primary" disabled={busy}>{modal.title}</button></div>
+      </form>}
+      {"sources" in modal && <>
+        <h3>{modal.sources.length} selected</h3>
+        {modal.sources.map(item => <div className="basket-line" key={address(item)}>{address(item)}</div>)}
+        {modal.destination && <h3>To · {address(modal.destination)}/</h3>}
+        <p>{modal.title === "Delete" ? "Permanently delete these items and all their contents?" :
+          `${transferWarning}${modal.title === "Move" ? " Transferred files will be removed from the source." : ""}`}</p>
+        <div className="actions">
+          <button className="eu-btn" disabled={busy} onClick={() => show()}>Cancel</button>
+          <button className="eu-btn" data-variant={modal.title === "Delete" ? "emergency" : "primary"} disabled={busy}
+            onClick={() => submit(async () => {
+              if (modal.title === "Delete") await api("delete", modal.sources);
+              else await api("transfer", { sources: modal.sources, action: modal.title.toLowerCase(), destination: modal.destination });
+              if (modal.basket) setBasket([]);
+              current.mark([]);
+            })}>Confirm {modal.title}</button>
+        </div>
+      </>}
+      {modal.title === "Retry" && <>
+        <h3>{modal.job.action} · {address(modal.job.source)}</h3>
+        {modal.job.target && <p>To {address(modal.job.target)}. {transferWarning}</p>}
+        <p>Retry the source with current settings. Folder operations recheck the remaining contents.</p>
+        <div className="actions"><button className="eu-btn" data-variant="primary" disabled={busy} onClick={() =>
+          submit(() => api(`jobs/${modal.job.id}/retry`, {}))}>Confirm retry</button></div>
+      </>}
+    </Dialog>}
+  </EvaShell>;
+}
+
+createRoot(document.getElementById("root")!).render(<Load />);

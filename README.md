@@ -1,0 +1,147 @@
+# RCommander
+
+A two-pane web file manager for configured rclone remotes. The UI uses
+[EVA-UI](https://www.ff.bio/ui/evangelion/docs/introduction) and Commander-style keyboard controls.
+
+## Local development
+
+Use Node 20.19+ or 22.12+, npm and rclone 1.76.1 on Linux or macOS.
+
+```sh
+npm ci
+npm run dev
+```
+
+Open **http://127.0.0.1:5173**. Vite hot-reloads React and CSS; changes to the
+API restart Node and its private rclone daemon. By default the dev script
+creates two writable, local alias remotes from **copies** of project files
+under `.data/demo`. They persist across runs. No cloud credentials are needed.
+
+For real remotes, set `RCLONE_CONFIG` explicitly:
+
+```sh
+RCLONE_CONFIG="$HOME/.config/rclone/rclone.conf" npm run dev
+```
+
+The API listens on loopback port 8787. For a production build without Vite,
+run `npm run build` then `npm start` and open http://127.0.0.1:8787.
+Production uses rclone's normal configuration discovery, not the demo.
+
+## Docker
+
+```sh
+docker build -t rcommander:local .
+docker run --rm --name rcommander \
+  -p 127.0.0.1:8787:8787 \
+  -v "$HOME/.config/rclone:/config" \
+  -v rcommander-data:/data \
+  rcommander:local
+```
+
+The image includes the upstream rclone 1.76.1 binary and runs as UID 1000.
+Mount a directory containing `rclone.conf` and allow token refresh writes if
+your backend needs them. If using local aliases, also mount the paths they
+reference. Mount `/data` persistently for the journal and settings. Use one
+server per data directory.
+
+**There is no login.** Anyone reaching the app can read files, move or delete
+data and change settings. Protect the entire origin, including `/api`, at
+your reverse proxy. Don't expose Vite. Node starts one `rclone rcd` on a private
+Unix socket and uses the [RC HTTP API](https://rclone.org/rc/) for operations.
+No raw RC listener or arbitrary command endpoint is published.
+
+## Explorer
+
+- Desktop: choose remotes from the pane headers. Double-click or press Enter
+  to open. Use the boxes, Ctrl-click or Shift-click to mark files. If none
+  are marked the cursor is the source. F5/F6 use the other open directory.
+  Drag to the opposite pane to copy, or hold Shift to move. Confirm the paths
+  before submitting. Folders retain their names; copying never mirrors deletions.
+- Small screens: tap names to open, tick boxes to collect sources across
+  folders and remotes. Choose the target in either tab and tap **Copy here**
+  or **Move here**. Delete acts on the basket. Open the basket to remove
+  individual sources or rename a single item. The basket lasts until reload.
+- **Transfers** opens the journal. Each selected source is queued separately.
+  One job runs at a time; rclone transfers files inside a folder in parallel.
+  You can close the browser. Failed jobs stay flagged until acknowledged
+  or retried. Expand the error report for file names and rclone diagnostics.
+  Retry submits that source with current settings, not the entire selection.
+  Folders are rescanned; unchanged files are normally skipped. A move can
+  already have removed successfully transferred files from the source.
+  Check both sides before retrying a partial move or an interrupted job.
+- The server atomically replaces `jobs.json` when jobs change state. History
+  is retained without automatic pruning. Restarting resumes queued jobs and
+  flags an in-flight job as interrupted rather than blindly replaying it.
+  Only jobs submitted through this app appear. The journal contains paths
+  and error messages; keep it private.
+
+| Keys | Action |
+| --- | --- |
+| Tab / Ctrl+U | Switch / swap panes |
+| Arrows, Home, End, PgUp, PgDn | Navigate |
+| Enter / Backspace | Open / parent |
+| Space / Insert | Mark / mark and advance |
+| Ctrl+A / Esc | Select visible rows / clear marks and filter |
+| `/` / Ctrl+R | Filter / refresh |
+| F1 / F2 / F3 | Help / basket / open or preview first 64 KiB as text |
+| F4 or Shift+F6 | Rename |
+| F5 / F6 / F7 / F8 | Copy / move / create directory / delete |
+| F9 / F10 | Settings / history |
+
+The on-screen keys work even when the browser or OS reserves a shortcut.
+
+## Settings
+
+F9 saves server-wide values to `settings.yaml` in `RCMD_DATA` (`.data`
+normally, `.data/demo` for the demo, `/data` in Docker). Edit the YAML while
+stopped, or use the dialog to apply changes without restarting. Other tabs
+and startup remote choices update on reload. Saving rewrites the YAML; it
+does not preserve comments. Rclone credentials stay in rclone's own config.
+
+Precedence: **explicit YAML override > environment > plain YAML > code
+defaults**. For example, with `RCMD_THEME=mono` and `RCMD_TRANSFERS=8`,
+this selects Modern and eight parallel file transfers:
+
+```yaml
+theme: { value: modern, overrideEnv: true }
+transfers: 2
+accent: "#ff982d"
+sound: false
+```
+
+Each key supports both forms. The dialog shows active environment values
+separately from editable file values. See [the shared schema and defaults](src/model.ts).
+
+| YAML key | Environment | Default / range |
+| --- | --- | --- |
+| `theme` | `RCMD_THEME` | `original`, `modern`, `mono` |
+| `accent` | `RCMD_ACCENT` | empty uses the theme, or `#RRGGBB` |
+| `glow` | `RCMD_GLOW` | `true` (Mono stays flat) |
+| `sound` | `RCMD_SOUND` | `false` |
+| `density` | `RCMD_DENSITY` | `auto`, `compact`, `comfortable`; touch targets stay large |
+| `fontSize` | `RCMD_FONT_SIZE` | 15 px (12–20) |
+| `leftRemote`, `rightRemote` | `RCMD_LEFT_REMOTE`, `RCMD_RIGHT_REMOTE` | empty selects automatically; names without `:` |
+| `showHidden` | `RCMD_SHOW_HIDDEN` | `true` |
+| `transfers` | `RCMD_TRANSFERS` | 4 (1–64) |
+| `retries` | `RCMD_RETRIES` | 3 low-level attempts (1–10) |
+| `overwrite` | `RCMD_OVERWRITE` | `false` uses rclone immutable mode |
+| `pollMs` | `RCMD_POLL_MS` | 1500 ms (500–30000) |
+
+Process bootstrap variables `HOST`, `PORT`, `RCMD_DATA` and `RCLONE_CONFIG`
+are deployment settings, not editable by web clients.
+
+## Checks
+
+- `npm run build` type-checks and builds the UI and API.
+- `npm test` exercises the API with temporary local alias remotes on port 18789.
+- `npx playwright install chromium` then `npm run test:ui` checks browser
+  interactions with intercepted API fixtures. Set `CHROMIUM_PATH` to use an
+  existing browser instead.
+- After building the image, `sh scripts/check-image.sh` tests the packaged
+  app offline with a read-only filesystem, temporary state and in-memory
+  transfer destinations, including restart, partial failure and retry.
+
+The [EVA-UI registry components](src/components/evangelion) come from the
+MIT-licensed `eva-ui` and `eva-progress` registry entries at ff.bio. The Vite
+font adapter loads local Fontsource packages. No external fonts, analytics or
+WebGPU post-processing are required.

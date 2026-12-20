@@ -11,7 +11,7 @@ import { type Job, type Config } from "../src/model.ts";
 test("private RC: settings, browsing, transfers, persistent failure and retry", async t => {
   const root = mkdtempSync(join(tmpdir(), "rc-test-"));
   const env = {
-    ...process.env, RCMD_DATA: root, PORT: "18789", HOST: "127.0.0.1",
+    PATH: process.env.PATH, HOME: root, RCMD_DATA: root, PORT: "18789", HOST: "127.0.0.1",
     RCLONE_CONFIG: join(root, "rclone.conf"), RCMD_THEME: "mono",
   };
   for (const name of ["from", "to"]) mkdirSync(join(root, name));

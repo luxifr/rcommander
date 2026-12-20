@@ -74,7 +74,7 @@ interface Status {
   finished: boolean;
   success: boolean;
   error: string;
-  output?: { error?: string[] };
+  output?: { error?: string[]; differ?: string[] };
 }
 
 export async function execute(job: Job) {
@@ -88,7 +88,7 @@ export async function execute(job: Job) {
   } else if (source.dir) {
     method = `sync/${op}`;
     body = {
-      srcFs: address(source), dstFs: address(target), error: true,
+      srcFs: address(source), dstFs: address(target), error: true, differ: !options.overwrite,
       createEmptySrcDirs: true, deleteEmptySrcDirs: op === "move",
     };
   } else {
@@ -102,7 +102,7 @@ export async function execute(job: Job) {
     ...body, _async: true, _group: job.id,
     _config: { Transfers: options.transfers, Immutable: !options.overwrite, LowLevelRetries: options.retries },
   });
-  for (;;) {
+  for (let poll = 0; ; poll++) {
     const status = await rc<Status>("job/status", { jobid });
     job.stats = await rc<Stats>("core/stats", { group: job.id, short: true });
     if (status.finished) {
@@ -114,10 +114,11 @@ export async function execute(job: Job) {
           if (file.error) job.errors.push(`${file.name}: ${file.error}`);
         }
         for (const name of status.output?.error ?? []) job.errors.push(`Failed: ${name}`);
+        for (const name of status.output?.differ ?? []) job.errors.push(`Existing file differs: ${name}`);
         throw new Error(status.error || `${job.stats.errors} rclone errors`);
       }
       return;
     }
-    await wait(500);
+    await wait(poll === 0 ? 50 : 500);
   }
 }

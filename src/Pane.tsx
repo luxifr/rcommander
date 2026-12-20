@@ -1,0 +1,187 @@
+import { useEffect, useMemo, useRef, useState, type DragEvent } from "react";
+import {
+  ArrowDown, ArrowUp, ArrowUpLeft, Check, ChevronRight, ChevronsUp,
+  File, FileArchive, FileCode2, FileImage, FileMusic, FileText, Film, Folder,
+  FolderOpen, RefreshCw, Search, X,
+} from "lucide-react";
+import { address, type Entry, type Place, type Source } from "./model";
+import { api, bytes } from "./client";
+
+type Column = "name" | "size" | "modified";
+const collator = new Intl.Collator(undefined, { numeric: true, sensitivity: "base" });
+export function usePane(remote: string, hidden: boolean, revision: number) {
+  const [place, setPlace] = useState({ remote, path: "" });
+  const [files, setFiles] = useState<Entry[]>([]);
+  const [error, setError] = useState("");
+  const [loading, setLoading] = useState(true);
+  const [cursor, point] = useState(0);
+  const [marked, mark] = useState<string[]>([]);
+  const [filter, filterBy] = useState("");
+  const [sort, setSort] = useState<{ column: Column; sign: number }>({ column: "name", sign: 1 });
+  const [version, bump] = useState(0);
+  const list = useRef<HTMLDivElement>(null);
+  const search = useRef<HTMLInputElement>(null);
+  const chosen = useRef("");
+  useEffect(() => {
+    if (!place.remote) { setLoading(false); return; }
+    let live = true;
+    setLoading(true);
+    setError("");
+    api<Entry[]>("list", place).then(result => {
+      if (!live) return;
+      setFiles(result);
+      const paths = new Set(result.map(f => f.path));
+      mark(old => old.filter(p => paths.has(p)));
+    }).catch(err => {
+      if (live) { setError(String(err)); setFiles([]); }
+    }).finally(() => { if (live) setLoading(false); });
+    return () => { live = false; };
+  }, [place, revision, version]);
+  const rows = useMemo(() => {
+    const { column, sign } = sort;
+    return files.filter(f => (hidden || !f.name.startsWith(".")) &&
+      f.name.toLowerCase().includes(filter.toLowerCase())).sort((a, b) => {
+      const order = column === "size" ? a.size - b.size : collator.compare(a[column], b[column]);
+      return Number(b.dir) - Number(a.dir) || order * sign || collator.compare(a.name, b.name);
+    });
+  }, [files, sort, hidden, filter]);
+  const index = Math.max(0, Math.min(cursor, rows.length - 1));
+  const current = rows[index];
+  const selected = rows.filter(f => marked.includes(f.path));
+  const sources = selected.length ? selected : current ? [current] : [];
+  useEffect(() => {
+    if (!loading && chosen.current) {
+      point(Math.max(0, rows.findIndex(f => f.name === chosen.current)));
+      chosen.current = "";
+    }
+  }, [loading, rows]);
+  useEffect(() => {
+    list.current?.querySelector(".cursor")?.scrollIntoView({ block: "nearest" });
+  }, [index, current?.path]);
+  function go(path: string, nextRemote = place.remote) {
+    chosen.current = nextRemote === place.remote && place.path ? place.path.slice(path ? path.length + 1 : 0).split("/")[0] : "";
+    setFiles([]); setLoading(true); mark([]); point(0); filterBy("");
+    setPlace({ remote: nextRemote, path });
+  }
+  function toggle(file: Entry) {
+    mark(old => old.includes(file.path) ? old.filter(p => p !== file.path) : [...old, file.path]);
+  }
+  return {
+    place, rows, current, sources, selected, marked, toggle, mark, index, point,
+    filter, filterBy, sort, setSort, loading, error, list, search, go,
+    up: () => go(place.path.split("/").slice(0, -1).join("/")),
+    refresh: () => bump(n => n + 1),
+  };
+}
+
+function FileIcon({ item }: { item: Entry }) {
+  if (item.dir) return <Folder className="folder" fill="currentColor" />;
+  const ext = item.name.split(".").pop()?.toLowerCase();
+  if (ext && /^(zip|tar|gz|7z|rar|xz)$/.test(ext)) return <FileArchive className="mint" />;
+  if (ext && /^(jpg|png|webp|svg|jpeg|heic|gif)$/.test(ext)) return <FileImage className="blue" />;
+  if (ext && /^(mp3|flac|wav|ogg)$/.test(ext)) return <FileMusic className="mint" />;
+  if (ext && /^(mp4|avi|mov|mkv)$/.test(ext)) return <Film className="blue" />;
+  if (ext && /^(tsx?|jsx?|json|html|css|py|mjs|yaml)$/.test(ext)) return <FileCode2 className="mint" />;
+  if (ext && /^(txt|md|pdf|docx?)$/.test(ext)) return <FileText />;
+  return <File />;
+}
+
+interface PaneProps {
+  pane: ReturnType<typeof usePane>;
+  label: string;
+  active: boolean;
+  activate: () => void;
+  remotes: string[];
+  mobile: boolean;
+  basket: Source[];
+  toggleBasket: (item: Entry) => void;
+  open: (item: Entry) => void;
+  drop: (dest: Place, move: boolean) => void;
+  drag: (items: Source[]) => void;
+}
+
+export function Pane({ pane: p, label, active, activate, remotes, mobile, basket, toggleBasket, open, drag, drop }: PaneProps) {
+  const [over, setOver] = useState(false);
+  const parts = p.place.path.split("/").filter(Boolean);
+  const folders = p.rows.filter(f => f.dir).length;
+  const basketPaths = new Set(basket.map(address));
+  const all = p.rows.length > 0 && (mobile ? p.rows.every(f => basketPaths.has(address(f))) : p.selected.length === p.rows.length);
+  const selectAll = () => p.mark(all ? [] : p.rows.map(f => f.path));
+  function allowDrop(e: DragEvent) {
+    if (!e.dataTransfer.types.includes("application/x-rcommander")) return;
+    e.preventDefault();
+    e.dataTransfer.dropEffect = e.shiftKey ? "move" : "copy";
+    setOver(true);
+  }
+  return <section aria-label={`Pane ${label}`} className={`pane ${active ? "active" : ""} ${over ? "drop" : ""}`}
+    onPointerDown={activate} onFocus={activate} onDragOver={allowDrop}
+    onDragLeave={e => { if (!e.currentTarget.contains(e.relatedTarget as Node | null)) setOver(false); }}
+    onDrop={e => { e.preventDefault(); setOver(false); drop(p.place, e.shiftKey); }}>
+    <header className="remote">
+      <strong>{label}</strong>
+      <select aria-label={`Remote ${label}`} value={p.place.remote} onChange={e => p.go("", e.target.value)}>
+        {remotes.map(r => <option key={r} value={r}>{r}:</option>)}
+      </select>
+      <button title="Parent directory (Backspace)" disabled={!p.place.path} onClick={p.up}><ChevronsUp /></button>
+      <button title="Refresh (Ctrl+R)" onClick={p.refresh}><RefreshCw className={p.loading ? "spin" : ""} /></button>
+    </header>
+    <div className="path">
+      <button title="Root" onClick={() => p.go("")}><FolderOpen /> /</button>
+      <div className="crumbs" ref={node => { if (node) node.scrollLeft = node.scrollWidth; }}>
+        {parts.map((part, i) => <button key={i} onClick={() => p.go(parts.slice(0, i + 1).join("/"))}>{part} /</button>)}
+      </div>
+      <label className="filter"><Search /><input placeholder="Filter" aria-label={`Filter ${label}`} ref={p.search} value={p.filter}
+        onChange={e => { p.filterBy(e.target.value); p.point(0); }}
+        onKeyDown={e => {
+          if (e.key === "Escape") { p.filterBy(""); p.list.current?.focus(); }
+          if (e.key === "Enter") p.list.current?.focus();
+        }} />
+        {p.filter && <button title="Clear filter" onClick={() => p.filterBy("")}><X /></button>}
+      </label>
+    </div>
+    <div className="columns grid">
+      <button title={mobile ? "Toggle visible files in basket" : "Select all"} onClick={() => {
+        if (!mobile) selectAll();
+        else for (const f of p.rows) if (all || !basketPaths.has(address(f))) toggleBasket(f);
+      }}><span className="box">{all && <Check />}</span></button>
+      {(["name", "size", "modified"] as const).map(column =>
+        <button key={column} onClick={() => {
+          p.setSort({ column, sign: column === p.sort.column ? -p.sort.sign : 1 }); p.point(0);
+        }}>{column}{p.sort.column === column && (p.sort.sign === 1 ? <ArrowUp /> : <ArrowDown />)}</button>)}
+    </div>
+    <div className="listing" ref={p.list} tabIndex={0} aria-label={`Files ${label}`}>
+      {p.place.path && <button className="parent" onClick={p.up}><ArrowUpLeft /> ..</button>}
+      {p.error ? <div className="message alarm">{p.error}<button className="eu-btn" onClick={p.refresh}>Retry</button></div>
+        : !p.rows.length && <div className="message">{p.loading ? "Reading remote…" : p.filter ? "No matches" : "Empty directory"}</div>}
+      {p.rows.map((f, i) => {
+        const marked = mobile ? basketPaths.has(address(f)) : p.marked.includes(f.path);
+        return <div key={f.path} className={`grid file ${marked ? "marked" : ""} ${p.index === i ? "cursor" : ""}`}
+          draggable={!mobile} onDragStart={e => {
+            e.dataTransfer.setData("application/x-rcommander", address(f));
+            e.dataTransfer.effectAllowed = "copyMove";
+            drag(marked ? p.selected : [f]);
+          }} onDragEnd={() => drag([])}>
+          <button aria-label={`${mobile ? "Basket" : "Mark"} ${f.name}`} aria-pressed={marked} tabIndex={-1}
+            onClick={() => { p.point(i); if (mobile) toggleBasket(f); else p.toggle(f); }}>
+            <span className="box">{marked && <Check />}</span>
+          </button>
+          <button className="item" title={f.name} tabIndex={-1} onClick={e => {
+            if (e.shiftKey) p.mark(p.rows.slice(Math.min(i, p.index), Math.max(i, p.index) + 1).map(x => x.path));
+            else if (e.ctrlKey || e.metaKey) p.toggle(f);
+            else if (mobile) open(f);
+            p.point(i);
+          }} onDoubleClick={() => { if (!mobile) open(f); }}>
+            <FileIcon item={f} /><span>{f.name}</span>
+            {mobile && f.dir && <ChevronRight />}
+          </button>
+          <span>{f.dir ? "<DIR>" : bytes(f.size)}</span>
+          <time dateTime={f.modified}>{f.modified?.slice(0, 16).replace("T", " ")}</time>
+        </div>;
+      })}
+    </div>
+    <footer className="summary">
+      <span>{folders} {folders === 1 ? "dir" : "dirs"} · {p.rows.length - folders} {p.rows.length - folders === 1 ? "file" : "files"}</span>
+      <b>{mobile || !p.selected.length ? bytes(p.rows.reduce((n, f) => n + Math.max(0, f.size), 0)) : `${p.selected.length} marked`}</b>
+    </footer>
+  </section>;
+}
