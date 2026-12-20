@@ -1,0 +1,92 @@
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { spawn } from "node:child_process";
+import { once } from "node:events";
+import { mkdtempSync, mkdirSync, readFileSync, writeFileSync, existsSync, rmSync } from "node:fs";
+import { join } from "node:path";
+import { tmpdir } from "node:os";
+import { setTimeout as wait } from "node:timers/promises";
+import { type Job, type Config } from "../src/model.ts";
+
+test("private RC: settings, browsing, transfers, persistent failure and retry", async t => {
+  const root = mkdtempSync(join(tmpdir(), "rc-test-"));
+  const env = {
+    ...process.env, RCMD_DATA: root, PORT: "18789", HOST: "127.0.0.1",
+    RCLONE_CONFIG: join(root, "rclone.conf"), RCMD_THEME: "mono",
+  };
+  for (const name of ["from", "to"]) mkdirSync(join(root, name));
+  writeFileSync(env.RCLONE_CONFIG, ["from", "to"].map(name =>
+    `[${name}]\ntype = alias\nremote = ${join(root, name)}\n`).join("\n"));
+  writeFileSync(join(root, "settings.yaml"), "theme: modern\n");
+  const start = async () => {
+    const server = spawn(process.execPath, ["--import", "tsx", "src/server.ts"], {
+      env, stdio: ["ignore", "pipe", "inherit"],
+    });
+    const stop = async () => {
+      if (server.exitCode === null && server.kill()) await once(server, "exit");
+    };
+    t.after(stop);
+    await Promise.race([once(server.stdout, "data"), once(server, "exit").then(() => {
+      throw new Error("API exited before ready");
+    })]);
+    return stop;
+  };
+  t.after(() => rmSync(root, { recursive: true }));
+  const stop = await start();
+  async function api(path: string, body?: unknown, method = body ? "POST" : "GET") {
+    const res = await fetch(`http://127.0.0.1:${env.PORT}/api/${path}`, {
+      method, body: JSON.stringify(body), headers: { "Content-Type": "application/json" },
+    });
+    const payload = await res.json();
+    if (!res.ok) throw new Error(payload.error);
+    return payload;
+  }
+  async function finish(id: string): Promise<Job> {
+    for (let n = 0; n < 80; n++) {
+      const job = await api(`jobs/${id}`);
+      if (job.finished) return job;
+      await wait(100);
+    }
+    throw new Error(`Job timeout: ${id}`);
+  }
+  const config: Config = await api("config");
+  assert.equal(config.values.theme, "mono");
+  assert.equal(config.file.theme, "modern");
+  await api("config", { file: config.file, overrides: ["theme"] }, "PUT");
+  const file = { remote: "from", path: "two words.txt", dir: false };
+  const destination = { remote: "to", path: "" };
+  writeFileSync(join(root, "from", file.path), "original");
+  assert.equal(await api("view", file), "original");
+  await assert.rejects(api("delete", [{ ...file, path: "" }]));
+  await assert.rejects(api("list", { ...file, path: "../" }));
+  await assert.rejects(api("list", { ...file, remote: "unknown" }));
+  const transfer = { action: "copy", sources: [file], destination };
+  await assert.rejects(api("transfer", { ...transfer, destination: { remote: "from", path: "" } }));
+  const [copy] = await api("transfer", transfer);
+  const copied = await finish(copy);
+  assert.equal(copied.state, "done", copied.errors.join("\n"));
+  assert.equal((await api("list", destination))[0].name, file.path);
+  const folder = { remote: "from", path: "folder", dir: true };
+  await api("mkdir", folder);
+  writeFileSync(join(root, "from/folder/ok"), "content");
+  writeFileSync(join(root, "from/folder/conflict"), "new content");
+  mkdirSync(join(root, "to/folder"));
+  writeFileSync(join(root, "to/folder/conflict"), "old");
+  const [id] = await api("transfer", { ...transfer, action: "move", sources: [folder] });
+  const failed = await finish(id);
+  assert.equal(failed.state, "failed", JSON.stringify(failed));
+  assert.match(failed.errors.join(" "), /conflict/);
+  assert.equal(readFileSync(join(root, "to/folder/conflict"), "utf8"), "old");
+  assert.equal(readFileSync(join(root, "to/folder/ok"), "utf8"), "content");
+  await stop();
+  await start();
+  assert.equal((await api("config")).values.theme, "modern");
+  assert.equal((await api("jobs"))[0].state, "failed");
+  rmSync(join(root, "to/folder/conflict"));
+  const [retry] = await api(`jobs/${id}/retry`, {});
+  const retried = await finish(retry);
+  assert.equal(retried.state, "done", JSON.stringify(retried));
+  assert.equal(existsSync(join(root, "from/folder/conflict")), false);
+  assert.equal(readFileSync(join(root, "to/folder/conflict"), "utf8"), "new content");
+  assert.equal((await api(`jobs/${id}`)).acknowledged, true);
+});
