@@ -31,6 +31,74 @@ test.beforeEach(async ({ page }) => {
   });
 });
 
+test("returning to the explorer restores both views and matches the cursor by path", async ({ page }) => {
+  let names = Array.from({ length: 70 }, (_, i) => `item-${i}.txt`);
+  await page.route("**/api/list", route => {
+    const { remote, path } = route.request().postDataJSON();
+    if (remote === "Archive") return route.fallback();
+    return route.fulfill({ json: (path ? names : ["folder"]).map(name => ({
+      remote, path: path ? `${path}/${name}` : name, name, dir: !path, size: 3, modified: "",
+    })) });
+  });
+  await page.goto("/");
+  const a = page.getByRole("region", { name: "Pane A" });
+  const b = page.getByRole("region", { name: "Pane B" });
+  await a.getByTitle("folder", { exact: true }).dblclick();
+  await a.getByLabel("Filter A").fill("item");
+  await a.getByRole("button", { name: "name", exact: true }).click();
+  await a.getByLabel("Mark item-68.txt").click();
+  await a.getByLabel("Mark item-67.txt").click();
+  await a.getByTitle("item-65.txt", { exact: true }).click();
+  await b.getByRole("combobox").selectOption("Workspace");
+  await b.getByLabel("Filter B").fill("fold");
+  await a.getByLabel("Files A").evaluate(node => { node.scrollTop = 500; });
+  await expect.poll(() => a.getByLabel("Files A").evaluate(node => node.scrollTop)).toBe(500);
+  names = names.filter(name => name !== "item-68.txt");
+  await page.reload();
+  await expect(b).toHaveClass(/active/);
+  await expect(b.getByRole("combobox")).toHaveValue("Workspace");
+  await expect(b.getByLabel("Filter B")).toHaveValue("fold");
+  await expect(a.getByLabel("Filter A")).toHaveValue("item");
+  await expect(a.locator(".file").first()).toContainText("item-69.txt");
+  await expect(a.locator(".cursor")).toContainText("item-65.txt");
+  await expect(a.locator(".marked")).toHaveCount(1);
+  await expect(a.getByLabel("Mark item-67.txt")).toHaveAttribute("aria-pressed", "true");
+  await expect.poll(() => a.getByLabel("Files A").evaluate(node => node.scrollTop)).toBe(500);
+});
+
+test("mobile returns to the selected tab and keeps the basket when revisiting", async ({ page }) => {
+  await page.setViewportSize({ width: 360, height: 740 });
+  await page.goto("/");
+  await page.getByTitle("folder", { exact: true }).click();
+  await page.getByLabel("Basket nested.txt").click();
+  await page.getByText("B · Archive:").click();
+  await page.goto("about:blank");
+  await page.goto("/");
+  await expect(page.getByLabel("Remote B")).toHaveValue("Archive");
+  await page.getByText("Copy here").click();
+  await expect(page.getByRole("dialog")).toContainText("Workspace:folder/nested.txt");
+  await page.reload();
+  await expect(page.getByRole("dialog")).toHaveCount(0);
+  await page.getByText("A · Workspace:").click();
+  await expect(page.getByLabel("Basket nested.txt")).toHaveAttribute("aria-pressed", "true");
+});
+
+test("a removed remote resets only the affected pane and drops its basket entries", async ({ page }) => {
+  await page.setViewportSize({ width: 360, height: 740 });
+  await page.goto("/");
+  await page.getByTitle("folder", { exact: true }).click();
+  await page.getByLabel("Basket nested.txt").click();
+  await page.getByText("B · Archive:").click();
+  await page.getByLabel("Filter B").fill("photos");
+  await page.route("**/api/remotes", route => route.fulfill({ json: ["Archive"] }));
+  await page.reload();
+  await expect(page.getByLabel("Filter B")).toHaveValue("photos");
+  await expect(page.getByText("Copy here")).toBeDisabled();
+  await page.getByText("A · Archive:").click();
+  await expect(page.getByText("Empty directory")).toBeVisible();
+  await expect(page.getByTitle("Parent directory (Backspace)")).toBeDisabled();
+});
+
 test.describe("Bookmarks", () => {
   test("bookmarks open opposite without clearing marks and support search, pin, rename and removal", async ({ page }) => {
     await page.goto("/");
