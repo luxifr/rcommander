@@ -217,6 +217,30 @@ test("clear history requires confirmation and excludes active and newly finished
   await expect(page.locator(".monitor")).toContainText("1 failed");
 });
 
+test("long paths truncate inside the transfer monitor and wrap in history", async ({ page }) => {
+  const path = `incoming/${"long-filename-".repeat(16)}.zip`;
+  const source = { remote: "Workspace", path, dir: false };
+  const job = { id: "long", state: "running", action: "copy", source,
+    target: { ...source, remote: "Archive" }, created: Date.now(), errors: [] };
+  await page.route("**/api/jobs", route => route.fulfill({ json: [job] }));
+  await page.goto("/");
+  const monitor = page.locator(".monitor");
+  const label = monitor.locator(".job-info span");
+  await expect(label).toContainText(`Archive:${path}`);
+  for (const width of [1395, 360]) {
+    await page.setViewportSize({ width, height: 740 });
+    expect(await monitor.evaluate(el => el.scrollWidth - el.clientWidth)).toBe(0);
+    expect(await label.evaluate(el => el.scrollWidth > el.clientWidth)).toBe(true);
+    await expect(label).toHaveCSS("text-overflow", "ellipsis");
+    await expect(monitor.getByRole("progressbar")).toBeInViewport({ ratio: 1 });
+    if (width > 800) await expect(monitor.locator("time")).toBeInViewport({ ratio: 1 });
+  }
+  await monitor.click();
+  const full = page.getByRole("dialog").locator(".job-info span");
+  await expect(full).toContainText(`Archive:${path}`);
+  expect(await full.evaluate(el => el.scrollWidth <= el.clientWidth)).toBe(true);
+});
+
 test("running progress and unreviewed failure remain visible together", async ({ page }) => {
   const source = { remote: "Workspace", path: "folder", dir: true };
   const target = { ...source, remote: "Archive" };

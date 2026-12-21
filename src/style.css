@@ -174,8 +174,12 @@ option { background: var(--eu-bg); color: var(--eu-ink); }
 .monitor-bar b { text-transform: uppercase; font-weight: 400; }
 .monitor-bar .mint::before { content: ""; width: 7px; height: 7px; background: currentColor; }
 .history { margin-left: auto; margin-right: 12px; color: var(--hot); }
-.job { border-top: 1px solid var(--dim); padding: 8px 12px; display: grid; gap: 6px; }
+.job { border-top: 1px solid var(--dim); padding: 8px 12px; display: grid; grid-template-columns: minmax(0, 1fr); gap: 6px; }
 .job-info { gap: 12px; }
+.monitor .job-info span {
+  flex: 1;
+  mask-image: linear-gradient(to right, black calc(100% - 3.5em), rgb(0 0 0 / .38) calc(100% - 1em), black calc(100% - .75em));
+}
 .job b { align-self: start; }
 .job time { margin-left: auto; flex: none; }
 .job time, .readout { color: var(--eu-muted); font-size: .9em; }

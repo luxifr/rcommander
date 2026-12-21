@@ -8,10 +8,11 @@ type Feed = ReturnType<typeof useJobs>;
 export function JobLine({ job }: { job: Job }) {
   const s = job.stats;
   const running = job.state === "running";
+  const route = `${job.action.toUpperCase()} ${address(job.source)}${job.target ? ` → ${address(job.target)}` : ""}`;
   return <div className={`job ${job.state}`}>
     <div className="job-info">
       <b>{job.state}</b>
-      <span>{job.action.toUpperCase()} {address(job.source)}{job.target && ` → ${address(job.target)}`}</span>
+      <span title={route}>{route}</span>
       <time>{new Date(job.finished || job.created).toLocaleString()}</time>
     </div>
     {running && <EvaProgress aria-label="Transfer progress" size="sm"
