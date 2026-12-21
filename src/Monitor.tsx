@@ -1,9 +1,9 @@
 import { useState } from "react";
-import { Tooltip, TooltipContent, TooltipTrigger } from "@ui-sdk/react/tooltip";
+import { createTooltipController, Tooltip, TooltipContent, TooltipTrigger } from "@ui-sdk/react/tooltip";
 import { useOverflowTooltip } from "./OverflowTooltip";
 import { Activity, AlertTriangle, Check, ChevronDown, ChevronUp, RotateCw, Trash2 } from "lucide-react";
 import { EvaProgress } from "./components/evangelion/progress";
-import { address, type ActiveFile, type Job } from "./model";
+import { address, type Job, type TransferFile } from "./model";
 import { api, bytes, formatEta, type useJobs } from "./client";
 
 type Feed = ReturnType<typeof useJobs>;
@@ -15,29 +15,45 @@ function percent(done: number, total: number) {
   return total > 0 ? Math.min(100, Math.max(0, 100 * done / total)) : null;
 }
 
-function FileProgress({ files }: { files: ActiveFile[] }) {
-  return <div className="file-progress" onClick={e => e.stopPropagation()}>
-    {[...files].sort((a, b) => a.name.localeCompare(b.name)).map(file => {
-      const value = percent(file.bytes, file.size);
-      return <Tooltip key={file.name} delay={200} toggleable>
-        <TooltipTrigger style={{ flexGrow: Math.max(1, file.size) }} aria-label={file.name}>
-          <EvaProgress aria-label={file.name} tone="amber" value={value} />
-        </TooltipTrigger>
-        <TooltipContent className="eu-tooltip overflow-tooltip" sideOffset={8} collisionPadding={8}>
-          {file.name}
-          <div className="readout">
-            {bytes(file.bytes)} / {bytes(file.size)}{value !== null && ` · ${Math.floor(value)}%`}
-          </div>
-        </TooltipContent>
-      </Tooltip>;
-    })}
+function filePercent(file: TransferFile) {
+  if (file.state === "pending") return 0;
+  if (file.state === "done") return 100;
+  return percent(file.bytes, file.size);
+}
+
+function FileProgress({ files }: { files: TransferFile[] }) {
+  const [controller] = useState(() => createTooltipController<string>());
+  // Bound the total space taken by separators and tiny files, not just each one.
+  const spacing = `min(3px, ${1 / files.length}%)`;
+  return <div className="file-progress" style={{ gap: spacing }} onClick={e => e.stopPropagation()}>
+    {files.map(file => <TooltipTrigger key={file.name} controller={controller} payload={file.name}
+      style={{ flexGrow: Math.max(1, file.size), minWidth: spacing }}
+      aria-label={file.name}>
+      <EvaProgress aria-label={file.name} value={filePercent(file)}
+        tone={file.state === "failed" ? "red" : file.state === "done" ? "mint" : "amber"} />
+    </TooltipTrigger>)}
+    <Tooltip controller={controller} delay={200} toggleable>
+      <TooltipContent<string> className="eu-tooltip overflow-tooltip" sideOffset={8} collisionPadding={8}>
+        {({ payload }) => {
+          const file = files.find(f => f.name === payload);
+          if (!file) return null;
+          const value = filePercent(file);
+          return <>{file.name}
+            <div className="readout">
+              {file.state} · {bytes(file.bytes)} / {bytes(file.size)}{value !== null && ` · ${Math.floor(value)}%`}
+            </div>
+          </>;
+        }}
+      </TooltipContent>
+    </Tooltip>
   </div>;
 }
 
 function JobLine({ job, tooltip }: { job: Job; tooltip?: ReturnType<typeof useOverflowTooltip> }) {
   const s = job.stats;
   const running = job.state === "running";
-  const files = running ? s?.transferring : undefined;
+  const files = s?.files ?? s?.transferring?.map(f => ({ ...f, state: "active" as const }));
+  const active = s?.transferring?.length;
   const route = transferRoute(job);
   const heading = <>
     <b>{job.state}</b>
@@ -50,10 +66,12 @@ function JobLine({ job, tooltip }: { job: Job; tooltip?: ReturnType<typeof useOv
     </TooltipTrigger> : <div className="job-info">{heading}</div>}
     {running && <EvaProgress aria-label="Transfer progress" size="sm"
       value={s ? percent(s.bytes, s.totalBytes) : null} />}
-    {files && files.length > 0 && <FileProgress files={files} />}
+    {running && !s?.progressError && !!files?.length && <FileProgress files={files} />}
+    {running && job.source.dir && job.target && job.action !== "rename" && !s && <div className="readout">Scanning files…</div>}
+    {running && s?.progressError && <div className="problem">{s.progressError}</div>}
     {s && (running || s.totalBytes > 0) && <div className="readout">
       {bytes(s.bytes)} / {bytes(s.totalBytes)} · {s.transfers}/{s.totalTransfers} files
-      {files && files.length > 0 && ` · ${files.length} active`}
+      {!!active && ` · ${active} active`}
       {running && ` · ${bytes(s.speed)}/s`}
       {running && s.eta != null && s.eta >= 0 && <> · <span className="eta">ETA {formatEta(s.eta)}</span></>}
     </div>}

@@ -59,10 +59,15 @@ export const address = (item: Place) => `${item.remote}:${item.path}`;
 export const basename = (item: Place) => item.path.split("/").at(-1)!;
 export interface Entry extends Source { name: string; size: number; modified: string }
 export interface ActiveFile { name: string; size: number; bytes: number }
+export interface TransferFile extends ActiveFile {
+  state: "pending" | "active" | "done" | "failed";
+}
 export interface Stats {
   bytes: number; totalBytes: number; speed: number; transfers: number;
   totalTransfers: number; errors: number; eta: number | null;
   transferring?: ActiveFile[];
+  files?: TransferFile[];
+  progressError?: string;
 }
 export interface Job {
   id: string;

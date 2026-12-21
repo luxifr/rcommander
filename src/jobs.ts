@@ -7,7 +7,8 @@ import { execute } from "./rclone.ts";
 
 const journal = diskPath(data, "jobs.json");
 export let jobs: Job[] = existsSync(journal) ? JSON.parse(readFileSync(journal, "utf8")) : [];
-const save = (records = jobs) => atomicWrite(journal, JSON.stringify(records));
+const save = (records = jobs) => atomicWrite(journal, JSON.stringify(records, (key, value) =>
+  key === "files" || key === "transferring" ? undefined : value));
 export class Conflict extends Error {}
 
 export function clearHistory(ids: Set<string>) {
@@ -54,6 +55,8 @@ async function drain() {
       job.state = "failed";
       job.errors.push(String(err));
     }
+    delete job.stats?.files;
+    delete job.stats?.transferring;
     job.finished = Date.now();
     save();
   }

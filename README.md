@@ -101,11 +101,13 @@ No raw RC listener or arbitrary command endpoint is published.
   remain listed so you can remove their bookmarks.
 - **Transfers** opens the journal. Each selected source is queued separately.
   One job runs at a time; rclone transfers files inside a folder in parallel.
-  The top bar tracks the entire job. The row below it shows one bar per
-  active file, sized by file size and filled by that file's progress. Hover
-  or tap a bar for its path relative to the source folder and its byte counts.
-  The row redistributes space as files finish or start. Unknown sizes use
-  an indeterminate bar.
+  Before copying or moving a folder, RCommander scans it to size the entire
+  job, excluding files rclone would skip. This can add startup time on large
+  remotes. The top bar tracks the whole job. The row below reserves a segment
+  for each file, sized by file size. Pending files start empty, active files
+  fill independently, and completed files stay full. Hover or tap for the
+  relative path, state and byte counts. Unknown sizes use indeterminate
+  progress. The detailed list is live only and isn't saved in the journal.
   When available, the ETA shows remaining time in days, hours, minutes
   and seconds, omitting leading zero units.
   You can close the browser. Failed jobs stay flagged until acknowledged

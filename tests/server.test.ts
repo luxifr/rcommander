@@ -13,7 +13,7 @@ test("private RC: settings, browsing, transfers, persistent failure and retry", 
   const env = {
     PATH: process.env.PATH, HOME: root, RCMD_DATA: root, PORT: "18789", HOST: "127.0.0.1",
     RCLONE_CONFIG: join(root, "rclone.conf"), RCMD_THEME: "mono",
-    RCLONE_BWLIMIT_FILE: "1M",
+    RCLONE_BWLIMIT_FILE: "1M", RCMD_TRANSFERS: "2",
   };
   for (const name of ["from", "to"]) mkdirSync(join(root, name));
   writeFileSync(env.RCLONE_CONFIG, ["from", "to"].map(name =>
@@ -107,22 +107,52 @@ test("private RC: settings, browsing, transfers, persistent failure and retry", 
   assert.equal(readFileSync(join(root, "to/folder/conflict"), "utf8"), "new content");
 
   mkdirSync(join(root, "from/batch/sub"), { recursive: true });
+  mkdirSync(join(root, "to/batch"));
+  for (const dir of ["from", "to"]) writeFileSync(join(root, dir, "batch/same.txt"), "unchanged");
   writeFileSync(join(root, "from/batch/a.bin"), Buffer.alloc(2 * 1024 ** 2));
   writeFileSync(join(root, "from/batch/sub/a.bin"), Buffer.alloc(3 * 1024 ** 2));
+  writeFileSync(join(root, "from/batch/b.bin"), Buffer.alloc(4 * 1024 ** 2));
   const [batch] = await api("transfer", { ...transfer, sources: [{ ...folder, path: "batch" }] });
-  for (let i = 0; i < 40; i++) {
+  let sawPending = false;
+  let sawCompleted = false;
+  for (let i = 0; i < 70; i++) {
     const [job]: Job[] = await api("jobs");
-    const files = job.stats?.transferring;
-    if (files?.length === 2 && files.every(f => f.bytes > 0 && f.bytes < f.size)) {
-      assert.deepEqual(files.map(f => [f.name, f.size]).sort(), [
-        ["a.bin", 2 * 1024 ** 2], ["sub/a.bin", 3 * 1024 ** 2],
+    const files = job.stats?.files;
+    if (files && job.stats?.transferring?.length) {
+      assert.deepEqual(files.map(f => [f.name, f.size]), [
+        ["a.bin", 2 * 1024 ** 2], ["b.bin", 4 * 1024 ** 2], ["sub/a.bin", 3 * 1024 ** 2],
       ]);
-      break;
+      assert.equal(job.stats.totalBytes, 9 * 1024 ** 2);
+      assert.equal(job.stats.bytes, files.reduce((total, f) => total + f.bytes, 0));
+      if (files.filter(f => f.state === "active" && f.bytes > 0 && f.bytes < f.size).length === 2) {
+        sawPending ||= files.some(f => f.state === "pending" && f.bytes === 0);
+      }
+      sawCompleted ||= files.some(f => f.state === "done" && f.bytes === f.size);
+      if (sawPending && sawCompleted) break;
     }
-    assert.ok(!job.finished && i < 39, `Missing parallel file progress: ${JSON.stringify(job.stats)}`);
+    if (job.finished) break;
     await wait(100);
   }
+  assert.ok(sawPending, "Expected pending and active files together");
+  assert.ok(sawCompleted, "Expected completed and active files together");
   const completed = await finish(batch);
   assert.equal(completed.state, "done");
   assert.equal(completed.stats?.transferring, undefined);
+  assert.equal(completed.stats?.files, undefined);
+
+  mkdirSync(join(root, "from/burst"));
+  for (let i = 0; i < 140; i++) writeFileSync(join(root, `from/burst/${i}.txt`), "x");
+  writeFileSync(join(root, "from/burst/z.bin"), Buffer.alloc(2 * 1024 ** 2));
+  const [burst] = await api("transfer", { ...transfer, sources: [{ ...folder, path: "burst" }] });
+  for (let i = 0; i < 40; i++) {
+    const [job]: Job[] = await api("jobs");
+    const files = job.stats?.files;
+    if (files?.filter(f => f.state === "done").length === 140) {
+      assert.equal(files.find(f => f.name === "z.bin")?.state, "active");
+      break;
+    }
+    assert.ok(!job.finished && i < 39, `Only ${job.stats?.transfers} small files accounted for`);
+    await wait(100);
+  }
+  assert.equal((await finish(burst)).state, "done");
 });
