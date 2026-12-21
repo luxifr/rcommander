@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState, type DragEvent, type ReactNode } from "react";
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type DragEvent, type ReactNode } from "react";
 import {
   ArrowDown, ArrowUp, ArrowUpLeft, Check, ChevronRight, ChevronsUp,
   File, FileArchive, FileCode2, FileImage, FileMusic, FileText, Film, Folder,
@@ -6,22 +6,22 @@ import {
 } from "lucide-react";
 import { address, type Entry, type Place, type Source } from "./model";
 import { api, bytes } from "./client";
+import type { PaneView } from "./explorerState";
 
-type Column = "name" | "size" | "modified";
 const collator = new Intl.Collator(undefined, { numeric: true, sensitivity: "base" });
-export function usePane(remote: string, hidden: boolean, revision: number) {
-  const [place, setPlace] = useState({ remote, path: "" });
+export function usePane(remote: string, hidden: boolean, revision: number, startup: string, saved?: PaneView) {
+  const [place, setPlace] = useState(saved?.place ?? { remote, path: "" });
   const [files, setFiles] = useState<Entry[]>([]);
   const [error, setError] = useState("");
   const [loading, setLoading] = useState(true);
-  const [cursor, point] = useState(0);
-  const [marked, mark] = useState<string[]>([]);
-  const [filter, filterBy] = useState("");
-  const [sort, setSort] = useState<{ column: Column; sign: number }>({ column: "name", sign: 1 });
+  const [cursor, point] = useState<number | string>(saved?.cursor || 0);
+  const [marked, mark] = useState<string[]>(saved?.marked ?? []);
+  const [filter, filterBy] = useState(saved?.filter ?? "");
+  const [sort, setSort] = useState<PaneView["sort"]>(saved?.sort ?? { column: "name", sign: 1 });
   const [version, bump] = useState(0);
   const list = useRef<HTMLDivElement>(null);
   const search = useRef<HTMLInputElement>(null);
-  const chosen = useRef("");
+  const scrollTop = useRef(saved?.scrollTop ?? 0);
   useEffect(() => {
     if (!place.remote) { setLoading(false); return; }
     let live = true;
@@ -45,22 +45,21 @@ export function usePane(remote: string, hidden: boolean, revision: number) {
       return Number(b.dir) - Number(a.dir) || order * sign || collator.compare(a.name, b.name);
     });
   }, [files, sort, hidden, filter]);
-  const index = Math.max(0, Math.min(cursor, rows.length - 1));
+  const index = Math.max(0, typeof cursor === "string"
+    ? rows.findIndex(f => f.path === cursor) : Math.min(cursor, rows.length - 1));
   const current = rows[index];
+  const cursorPath = current?.path ?? (typeof cursor === "string" ? cursor : "");
+  const snapshot = useCallback(() => ({
+    startup, place, marked, filter, sort, cursor: cursorPath, scrollTop: scrollTop.current,
+  }), [startup, place, marked, filter, sort, cursorPath]);
   const selected = rows.filter(f => marked.includes(f.path));
   const sources = selected.length ? selected : current ? [current] : [];
-  useEffect(() => {
-    if (!loading && chosen.current) {
-      point(Math.max(0, rows.findIndex(f => f.name === chosen.current)));
-      chosen.current = "";
-    }
-  }, [loading, rows]);
-  useEffect(() => {
-    list.current?.querySelector(".cursor")?.scrollIntoView({ block: "nearest" });
-  }, [index, current?.path]);
   function go(path: string, nextRemote = place.remote) {
-    chosen.current = nextRemote === place.remote && place.path ? place.path.slice(path ? path.length + 1 : 0).split("/")[0] : "";
-    setFiles([]); setLoading(true); mark([]); point(0); filterBy("");
+    const prefix = path ? `${path}/` : "";
+    const parent = nextRemote === place.remote && place.path.startsWith(prefix) && place.path.length > prefix.length;
+    point(parent ? prefix + place.path.slice(prefix.length).split("/")[0] : 0);
+    scrollTop.current = 0;
+    setFiles([]); setLoading(true); mark([]); filterBy("");
     setPlace({ remote: nextRemote, path });
   }
   function toggle(file: Entry) {
@@ -68,7 +67,7 @@ export function usePane(remote: string, hidden: boolean, revision: number) {
   }
   return {
     place, rows, current, sources, selected, marked, toggle, mark, index, point,
-    filter, filterBy, sort, setSort, loading, error, list, search, go,
+    filter, filterBy, sort, setSort, loading, error, list, search, go, snapshot, scrollTop,
     up: () => go(place.path.split("/").slice(0, -1).join("/")),
     refresh: () => bump(n => n + 1),
   };
@@ -88,6 +87,7 @@ function FileIcon({ item }: { item: Entry }) {
 
 interface PaneProps {
   children: ReactNode;
+  saveScroll: () => void;
   pane: ReturnType<typeof usePane>;
   label: string;
   active: boolean;
@@ -101,8 +101,19 @@ interface PaneProps {
   drag: (items: Source[]) => void;
 }
 
-export function Pane({ pane: p, label, active, activate, remotes, mobile, basket, toggleBasket, open, drag, drop, children }: PaneProps) {
+export function Pane({ pane: p, label, active, activate, remotes, mobile, basket, toggleBasket, open, drag, drop, children, saveScroll }: PaneProps) {
   const [over, setOver] = useState(false);
+  const previousView = useRef<{ place: Place; cursor?: string } | undefined>(undefined);
+  useLayoutEffect(() => {
+    if (p.loading || p.error || !p.list.current) return;
+    const previous = previousView.current;
+    previousView.current = { place: p.place, cursor: p.current?.path };
+    if (!previous) {
+      p.list.current.scrollTop = p.scrollTop.current;
+    } else if (previous.place !== p.place || previous.cursor !== p.current?.path) {
+      p.list.current.querySelector(".cursor")?.scrollIntoView({ block: "nearest" });
+    }
+  }, [p.loading, p.error, p.place, p.current?.path]);
   const parts = p.place.path.split("/").filter(Boolean);
   const folders = p.rows.filter(f => f.dir).length;
   const basketPaths = new Set(basket.map(address));
@@ -148,10 +159,14 @@ export function Pane({ pane: p, label, active, activate, remotes, mobile, basket
       }}><span className="box">{all && <Check />}</span></button>
       {(["name", "size", "modified"] as const).map(column =>
         <button key={column} onClick={() => {
-          p.setSort({ column, sign: column === p.sort.column ? -p.sort.sign : 1 }); p.point(0);
+          p.setSort({ column, sign: column === p.sort.column && p.sort.sign === 1 ? -1 : 1 }); p.point(0);
         }}>{column}{p.sort.column === column && (p.sort.sign === 1 ? <ArrowUp /> : <ArrowDown />)}</button>)}
     </div>
-    <div className="listing" ref={p.list} tabIndex={0} aria-label={`Files ${label}`}>
+    <div className="listing" ref={p.list} tabIndex={0} aria-label={`Files ${label}`} onScroll={e => {
+      if (p.error || (p.loading && !p.rows.length) || p.scrollTop.current === e.currentTarget.scrollTop) return;
+      p.scrollTop.current = e.currentTarget.scrollTop;
+      saveScroll();
+    }}>
       {p.place.path && <button className="parent" onClick={p.up}><ArrowUpLeft /> ..</button>}
       {p.error ? <div className="message alarm">{p.error}<button className="eu-btn" onClick={p.refresh}>Retry</button></div>
         : !p.rows.length && <div className="message">{p.loading ? "Reading remote…" : p.filter ? "No matches" : "Empty directory"}</div>}

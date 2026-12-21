@@ -77,7 +77,13 @@ No raw RC listener or arbitrary command endpoint is published.
 - Small screens: tap names to open, tick boxes to collect sources across
   folders and remotes. Choose the target in either tab and tap **Copy here**
   or **Move here**. Delete acts on the basket. Open the basket to remove
-  individual sources or rename a single item. The basket lasts until reload.
+  individual sources or rename a single item.
+- This browser remembers both panes, the active pane, filters, sorting,
+  cursor, scroll positions, marks and basket across reloads and visits.
+  It saves paths in local storage, not file contents or pending actions.
+  Listings are fetched again and marks for missing files are dropped.
+  A removed remote or a changed startup remote resets just that pane.
+  Clear the site's browser storage to start fresh.
 - **Bookmarks:** click the star beside a pane's path to save that folder or
   remote root. Click the filled star to remove it. The bookmark button shows
   the shared count and opens a list with search, pin, rename and remove actions.

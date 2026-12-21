@@ -7,6 +7,7 @@ import { address, basename, defaults, join, type Config, type Entry, type Job, t
 import { api, useJobs, useMobile } from "./client";
 import { Pane, usePane } from "./Pane";
 import { Bookmarks, useBookmarks } from "./Bookmarks";
+import { readExplorer, useSaveExplorer } from "./explorerState";
 import { History, Monitor } from "./Monitor";
 import { SettingsForm } from "./Settings";
 import "./style.css";
@@ -57,9 +58,10 @@ function Commander({ initial, remotes }: { initial: Config; remotes: string[] })
   const [config, setConfig] = useState(initial);
   const opts = config.values;
   const mobile = useMobile();
-  const [side, focus] = useState(0);
+  const [saved] = useState(() => readExplorer(remotes, initial.values));
+  const [side, focus] = useState<number>(saved?.side ?? 0);
   const [revision, refresh] = useState(0);
-  const [basket, setBasket] = useState<Source[]>([]);
+  const [basket, setBasket] = useState<Source[]>(saved?.basket ?? []);
   const [modal, setModal] = useState<Modal>();
   const [error, fail] = useState("");
   const [busy, lock] = useState(false);
@@ -67,8 +69,11 @@ function Commander({ initial, remotes }: { initial: Config; remotes: string[] })
   const feed = useJobs(opts.pollMs);
   const bookmarks = useBookmarks();
   const completed = feed.jobs.find(job => job.finished)?.id;
-  const left = usePane(remotes.includes(opts.leftRemote) ? opts.leftRemote : remotes[0] || "", opts.showHidden, revision);
-  const right = usePane(remotes.includes(opts.rightRemote) ? opts.rightRemote : remotes[1] || remotes[0] || "", opts.showHidden, revision);
+  const left = usePane(remotes.includes(opts.leftRemote) ? opts.leftRemote : remotes[0] || "",
+    opts.showHidden, revision, initial.values.leftRemote, saved?.left);
+  const right = usePane(remotes.includes(opts.rightRemote) ? opts.rightRemote : remotes[1] || remotes[0] || "",
+    opts.showHidden, revision, initial.values.rightRemote, saved?.right);
+  const saveScroll = useSaveExplorer(left.snapshot, right.snapshot, side, basket);
   const panes = [left, right];
   const current = panes[side];
   const other = panes[1 - side];
@@ -190,7 +195,7 @@ function Commander({ initial, remotes }: { initial: Config; remotes: string[] })
       <button key={i} aria-pressed={side === i} onClick={() => focus(i)}>{i ? "B" : "A"} · {p.place.remote}:</button>)}</nav>}
     {!remotes.length ? <div className="message empty">No remotes found. Configure a remote with rclone config and restart RCommander.</div> :
       <main>{panes.map((pane, i) => (!mobile || i === side) &&
-        <Pane key={i} label={i ? "B" : "A"} pane={pane} active={i === side} activate={() => focus(i)}
+        <Pane key={i} label={i ? "B" : "A"} pane={pane} active={i === side} activate={() => focus(i)} saveScroll={saveScroll}
           remotes={remotes} mobile={mobile} basket={basket} toggleBasket={toggleBasket}
           open={item => { if (item.dir) pane.go(item.path); else show({ title: "View", item }); }}
           drag={items => { dragging.current = items; }} drop={(destination, move) => {
