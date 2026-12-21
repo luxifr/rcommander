@@ -75,6 +75,7 @@ app.get("/api/jobs", (_, res) => {
       bytes: stats.bytes, totalBytes: stats.totalBytes, speed: stats.speed,
       transfers: stats.transfers, totalTransfers: stats.totalTransfers,
       errors: stats.errors, eta: stats.eta,
+      transferring: stats.transferring,
     },
   })).reverse());
 });

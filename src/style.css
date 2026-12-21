@@ -97,8 +97,8 @@ option { background: var(--eu-bg); color: var(--eu-ink); }
 .remote svg, .top svg { font-size: 17px; }
 .path { position: relative; height: 36px; flex: none; color: var(--eu-ink); }
 .path button { height: 100%; color: var(--hot); padding: 0 9px; white-space: nowrap; }
-.crumbs { flex: 1; overflow-x: auto; height: 100%; scrollbar-width: none; }
-.crumbs button { padding: 0 4px; color: var(--eu-ink); }
+.crumbs { flex: 1; min-width: 0; overflow-x: auto; height: 100%; scrollbar-width: thin; }
+.crumbs button { flex: none; padding: 0 4px; color: var(--eu-ink); }
 .bookmarks { display: flex; height: 100%; }
 .bookmarks > button { padding: 0 7px; gap: 3px; }
 .path .bookmarks > button[aria-expanded=true] { background: var(--hot); color: var(--eu-accent-ink); }
@@ -164,7 +164,8 @@ option { background: var(--eu-bg); color: var(--eu-ink); }
 }
 .summary { justify-content: space-between; background: var(--soft); color: var(--eu-muted); border-top: 1px solid var(--line); padding: 5px 10px; font-size: .93em; }
 .summary b { color: var(--hot); font-weight: 400; }
-.monitor { display: block; width: 100%; text-align: left; border: 1px solid var(--line); background: var(--eu-surface); }
+.monitor { cursor: pointer; border: 1px solid var(--line); background: var(--eu-surface); }
+.monitor button:is(.monitor-bar, .job-info) { width: 100%; justify-content: flex-start; text-align: left; }
 .eu-tooltip.overflow-tooltip {
   max-width: min(72ch, 100vw - 16px);
   overflow-wrap: anywhere;
@@ -181,6 +182,11 @@ option { background: var(--eu-bg); color: var(--eu-ink); }
 .monitor-bar .mint::before { content: ""; width: 7px; height: 7px; background: currentColor; }
 .history { margin-left: auto; margin-right: 12px; color: var(--hot); }
 .job { border-top: 1px solid var(--dim); padding: 8px 12px; display: grid; grid-template-columns: minmax(0, 1fr); gap: 6px; }
+.file-progress { display: flex; gap: min(3px, .45%); }
+.file-progress button { flex-basis: 0; min-width: min(6px, 1%); padding: 4px 0; margin-block: -4px; cursor: help; }
+.file-progress .eu-progress { min-width: 0; }
+.file-progress .eu-prog-track { background-color: var(--soft); }
+.file-progress button:is(:hover, :focus-visible) .eu-prog-track { outline: 1px solid var(--eu-ink); }
 .job-info { gap: 12px; }
 .monitor .job-info span {
   flex: 1;
@@ -189,6 +195,7 @@ option { background: var(--eu-bg); color: var(--eu-ink); }
 .job b { align-self: start; }
 .job time { margin-left: auto; flex: none; }
 .job time, .readout { color: var(--eu-muted); font-size: .9em; }
+.eta { white-space: nowrap; }
 .keys { gap: 5px; display: grid; grid-template-columns: repeat(10, minmax(0, 1fr)); font-size: min(1em, 1.38vw); }
 .keys button { background: var(--hot); color: var(--eu-accent-ink); height: 34px; text-transform: uppercase; justify-content: flex-start; gap: 0; }
 kbd { font: 400 .96em var(--eva-mono); color: var(--hot); background: var(--eu-bg); margin: 0 8% 0 3px; padding: 4px; min-width: 2em; }

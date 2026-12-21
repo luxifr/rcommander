@@ -13,6 +13,7 @@ test("private RC: settings, browsing, transfers, persistent failure and retry", 
   const env = {
     PATH: process.env.PATH, HOME: root, RCMD_DATA: root, PORT: "18789", HOST: "127.0.0.1",
     RCLONE_CONFIG: join(root, "rclone.conf"), RCMD_THEME: "mono",
+    RCLONE_BWLIMIT_FILE: "1M",
   };
   for (const name of ["from", "to"]) mkdirSync(join(root, name));
   writeFileSync(env.RCLONE_CONFIG, ["from", "to"].map(name =>
@@ -104,4 +105,24 @@ test("private RC: settings, browsing, transfers, persistent failure and retry", 
   assert.deepEqual(await api("jobs"), []);
   assert.deepEqual(JSON.parse(readFileSync(join(root, "jobs.json"), "utf8")), []);
   assert.equal(readFileSync(join(root, "to/folder/conflict"), "utf8"), "new content");
+
+  mkdirSync(join(root, "from/batch/sub"), { recursive: true });
+  writeFileSync(join(root, "from/batch/a.bin"), Buffer.alloc(2 * 1024 ** 2));
+  writeFileSync(join(root, "from/batch/sub/a.bin"), Buffer.alloc(3 * 1024 ** 2));
+  const [batch] = await api("transfer", { ...transfer, sources: [{ ...folder, path: "batch" }] });
+  for (let i = 0; i < 40; i++) {
+    const [job]: Job[] = await api("jobs");
+    const files = job.stats?.transferring;
+    if (files?.length === 2 && files.every(f => f.bytes > 0 && f.bytes < f.size)) {
+      assert.deepEqual(files.map(f => [f.name, f.size]).sort(), [
+        ["a.bin", 2 * 1024 ** 2], ["sub/a.bin", 3 * 1024 ** 2],
+      ]);
+      break;
+    }
+    assert.ok(!job.finished && i < 39, `Missing parallel file progress: ${JSON.stringify(job.stats)}`);
+    await wait(100);
+  }
+  const completed = await finish(batch);
+  assert.equal(completed.state, "done");
+  assert.equal(completed.stats?.transferring, undefined);
 });

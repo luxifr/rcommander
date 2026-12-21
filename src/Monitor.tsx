@@ -1,30 +1,61 @@
 import { useState } from "react";
-import { TooltipTrigger } from "@ui-sdk/react/tooltip";
+import { Tooltip, TooltipContent, TooltipTrigger } from "@ui-sdk/react/tooltip";
 import { useOverflowTooltip } from "./OverflowTooltip";
 import { Activity, AlertTriangle, Check, ChevronDown, ChevronUp, RotateCw, Trash2 } from "lucide-react";
 import { EvaProgress } from "./components/evangelion/progress";
-import { address, type Job } from "./model";
-import { api, bytes, type useJobs } from "./client";
+import { address, type ActiveFile, type Job } from "./model";
+import { api, bytes, formatEta, type useJobs } from "./client";
 
 type Feed = ReturnType<typeof useJobs>;
 function transferRoute(job: Job) {
   return `${job.action.toUpperCase()} ${address(job.source)}${job.target ? ` → ${address(job.target)}` : ""}`;
 }
 
-export function JobLine({ job }: { job: Job }) {
+function percent(done: number, total: number) {
+  return total > 0 ? Math.min(100, Math.max(0, 100 * done / total)) : null;
+}
+
+function FileProgress({ files }: { files: ActiveFile[] }) {
+  return <div className="file-progress" onClick={e => e.stopPropagation()}>
+    {[...files].sort((a, b) => a.name.localeCompare(b.name)).map(file => {
+      const value = percent(file.bytes, file.size);
+      return <Tooltip key={file.name} delay={200} toggleable>
+        <TooltipTrigger style={{ flexGrow: Math.max(1, file.size) }} aria-label={file.name}>
+          <EvaProgress aria-label={file.name} tone="amber" value={value} />
+        </TooltipTrigger>
+        <TooltipContent className="eu-tooltip overflow-tooltip" sideOffset={8} collisionPadding={8}>
+          {file.name}
+          <div className="readout">
+            {bytes(file.bytes)} / {bytes(file.size)}{value !== null && ` · ${Math.floor(value)}%`}
+          </div>
+        </TooltipContent>
+      </Tooltip>;
+    })}
+  </div>;
+}
+
+function JobLine({ job, tooltip }: { job: Job; tooltip?: ReturnType<typeof useOverflowTooltip> }) {
   const s = job.stats;
   const running = job.state === "running";
+  const files = running ? s?.transferring : undefined;
+  const route = transferRoute(job);
+  const heading = <>
+    <b>{job.state}</b>
+    <span data-truncate>{route}</span>
+    <time>{new Date(job.finished || job.created).toLocaleString()}</time>
+  </>;
   return <div className={`job ${job.state}`}>
-    <div className="job-info">
-      <b>{job.state}</b>
-      <span data-truncate>{transferRoute(job)}</span>
-      <time>{new Date(job.finished || job.created).toLocaleString()}</time>
-    </div>
+    {tooltip ? <TooltipTrigger className="job-info" controller={tooltip.controller} payload={route}>
+      {heading}
+    </TooltipTrigger> : <div className="job-info">{heading}</div>}
     {running && <EvaProgress aria-label="Transfer progress" size="sm"
-      value={s?.totalBytes ? Math.min(100, 100 * s.bytes / s.totalBytes) : null} />}
+      value={s ? percent(s.bytes, s.totalBytes) : null} />}
+    {files && files.length > 0 && <FileProgress files={files} />}
     {s && (running || s.totalBytes > 0) && <div className="readout">
       {bytes(s.bytes)} / {bytes(s.totalBytes)} · {s.transfers}/{s.totalTransfers} files
-      {running && ` · ${bytes(s.speed)}/s${s.eta != null ? ` · ETA ${s.eta}s` : ""}`}
+      {files && files.length > 0 && ` · ${files.length} active`}
+      {running && ` · ${bytes(s.speed)}/s`}
+      {running && s.eta != null && s.eta >= 0 && <> · <span className="eta">ETA {formatEta(s.eta)}</span></>}
     </div>}
     {job.state === "failed" && <div className="problem">{job.errors[0]}</div>}
   </div>;
@@ -37,18 +68,17 @@ export function Monitor({ feed, expand }: { feed: Feed; expand: () => void }) {
   const queued = jobs.filter(j => j.state === "queued").length;
   const latest = active || failures[0] || jobs[0];
   return <>
-    <TooltipTrigger controller={tooltip.controller} payload={latest && transferRoute(latest)}
-      className="monitor" onClick={expand} aria-keyshortcuts="F10">
-      <div className="monitor-bar">
+    <div className="monitor" onClick={expand}>
+      <button className="monitor-bar" aria-keyshortcuts="F10">
         <strong><Activity /> Transfers</strong>
         {offline ? <b className="alarm">Offline · stale status</b> : <b className="mint">{active ? "Running" : "Idle"}</b>}
         <span>{queued} queued</span>
         <span className={failures.length ? "alarm" : ""}>{failures.length > 0 && <AlertTriangle />}{failures.length} failed</span>
         <span className="history">History ({jobs.length}) <ChevronUp /></span>
-      </div>
+      </button>
       {offline && <div className="problem">{offline}</div>}
-      {latest && <JobLine job={latest} />}
-    </TooltipTrigger>
+      {latest && <JobLine job={latest} tooltip={tooltip} />}
+    </div>
     {tooltip.content}
   </>;
 }
