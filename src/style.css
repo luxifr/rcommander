@@ -182,11 +182,14 @@ option { background: var(--eu-bg); color: var(--eu-ink); }
 .monitor-bar .mint::before { content: ""; width: 7px; height: 7px; background: currentColor; }
 .history { margin-left: auto; margin-right: 12px; color: var(--hot); }
 .job { border-top: 1px solid var(--dim); padding: 8px 12px; display: grid; grid-template-columns: minmax(0, 1fr); gap: 6px; }
-.file-progress { display: flex; gap: min(3px, .45%); }
-.file-progress button { flex-basis: 0; min-width: min(6px, 1%); padding: 4px 0; margin-block: -4px; cursor: help; }
-.file-progress .eu-progress { min-width: 0; }
+.file-progress { display: flex; }
+.file-progress button { flex-basis: 0; padding: 4px 0; margin-block: -4px; cursor: help; container-type: inline-size; overflow: clip; }
+.file-progress .eu-progress { min-width: 1px; }
 .file-progress .eu-prog-track { background-color: var(--soft); }
-.file-progress button:is(:hover, :focus-visible) .eu-prog-track { outline: 1px solid var(--eu-ink); }
+@container (width < 6px) {
+  .file-progress .eu-prog-track { border: 0; }
+}
+.file-progress button:is(:hover, :focus-visible) .eu-prog-track { outline: 1px solid var(--eu-ink); outline-offset: -1px; }
 .job-info { gap: 12px; }
 .monitor .job-info span {
   flex: 1;
