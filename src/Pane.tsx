@@ -5,6 +5,8 @@ import {
   FolderOpen, RefreshCw, Search, X,
 } from "lucide-react";
 import { address, type Entry, type Place, type Source } from "./model";
+import { TooltipTrigger } from "@ui-sdk/react/tooltip";
+import { useOverflowTooltip } from "./OverflowTooltip";
 import { api, bytes } from "./client";
 import type { PaneView } from "./explorerState";
 
@@ -103,6 +105,7 @@ interface PaneProps {
 
 export function Pane({ pane: p, label, active, activate, remotes, mobile, basket, toggleBasket, open, drag, drop, children, saveScroll }: PaneProps) {
   const [over, setOver] = useState(false);
+  const tooltip = useOverflowTooltip();
   const previousView = useRef<{ place: Place; cursor?: string } | undefined>(undefined);
   useLayoutEffect(() => {
     if (p.loading || p.error || !p.list.current) return;
@@ -182,20 +185,21 @@ export function Pane({ pane: p, label, active, activate, remotes, mobile, basket
             onClick={() => { p.point(i); if (mobile) toggleBasket(f); else p.toggle(f); }}>
             <span className="box">{marked && <Check />}</span>
           </button>
-          <button className="item" title={f.name} tabIndex={-1} onClick={e => {
+          <TooltipTrigger className="item" controller={tooltip.controller} payload={f.name} tabIndex={-1} onClick={e => {
             if (e.shiftKey) p.mark(p.rows.slice(Math.min(i, p.index), Math.max(i, p.index) + 1).map(x => x.path));
             else if (e.ctrlKey || e.metaKey) p.toggle(f);
             else if (mobile) open(f);
             p.point(i);
           }} onDoubleClick={() => { if (!mobile) open(f); }}>
-            <FileIcon item={f} /><span>{f.name}</span>
+            <FileIcon item={f} /><span data-truncate>{f.name}</span>
             {mobile && f.dir && <ChevronRight />}
-          </button>
+          </TooltipTrigger>
           <span>{f.dir ? "<DIR>" : bytes(f.size)}</span>
           <time dateTime={f.modified}>{f.modified?.slice(0, 16).replace("T", " ")}</time>
         </div>;
       })}
     </div>
+    {tooltip.content}
     <footer className="summary">
       <span>{folders} {folders === 1 ? "dir" : "dirs"} · {p.rows.length - folders} {p.rows.length - folders === 1 ? "file" : "files"}</span>
       <b>{mobile || !p.selected.length ? bytes(p.rows.reduce((n, f) => n + Math.max(0, f.size), 0)) : `${p.selected.length} marked`}</b>

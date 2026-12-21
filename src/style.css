@@ -165,6 +165,12 @@ option { background: var(--eu-bg); color: var(--eu-ink); }
 .summary { justify-content: space-between; background: var(--soft); color: var(--eu-muted); border-top: 1px solid var(--line); padding: 5px 10px; font-size: .93em; }
 .summary b { color: var(--hot); font-weight: 400; }
 .monitor { display: block; width: 100%; text-align: left; border: 1px solid var(--line); background: var(--eu-surface); }
+.eu-tooltip.overflow-tooltip {
+  max-width: min(72ch, 100vw - 16px);
+  overflow-wrap: anywhere;
+  white-space: pre-wrap;
+  font-size: var(--text);
+}
 .monitor-bar { gap: 20px; height: 36px; color: var(--eu-muted); font-size: .94em; }
 .monitor-bar > * { display: flex; align-items: center; gap: 7px; }
 .monitor-bar strong, .history, .keys, .job b, .tabs, .top .basket, h3 {
