@@ -44,6 +44,23 @@ your backend needs them. If using local aliases, also mount the paths they
 reference. Mount `/data` persistently for the journal and settings. Use one
 server per data directory.
 
+### Local filesystem in Docker
+
+The app files stay in `/app`, but Node and rclone run from `/local`. With
+this entry in `rclone.conf`, `Local:` therefore opens an empty directory by
+default, not the application files or the container root:
+
+```ini
+[Local]
+type = local
+```
+
+Add `-v /srv/photos:/local/photos:ro` to `docker run` to browse the host
+directory as `Local:photos`. Mount directly at `/local` to show its contents
+at the remote root instead. For a writable destination, omit `:ro` and grant
+UID 1000 write access on the host. The working directory is not a filesystem
+sandbox; absolute paths in other remote configurations still work.
+
 **There is no login.** Anyone reaching the app can read files, move or delete
 data and change settings. Protect the entire origin, including `/api`, at
 your reverse proxy. Don't expose Vite. Node starts one `rclone rcd` on a private

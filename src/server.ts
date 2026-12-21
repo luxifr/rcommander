@@ -1,3 +1,4 @@
+import { join } from "node:path";
 import express, { type ErrorRequestHandler } from "express";
 import { z } from "zod";
 import { bookmarks, changeBookmark, config, saveConfig } from "./config.ts";
@@ -106,7 +107,7 @@ const errors: ErrorRequestHandler = (err, _req, res, _next) => {
   }
 };
 app.use(errors);
-app.use(express.static("dist/web"));
+app.use(express.static(join(import.meta.dirname, "../web")));
 const port = Number(process.env.PORT || 8787);
 const host = process.env.HOST || "127.0.0.1";
 await startDaemon();
