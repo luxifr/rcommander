@@ -16,6 +16,7 @@ COPY --from=build /app/dist ./dist
 COPY package.json ./
 ENV NODE_ENV=production HOST=0.0.0.0 PORT=8787 RCMD_DATA=/data RCLONE_CONFIG=/config/rclone.conf
 RUN mkdir /data /config && chown node:node /data /config
+WORKDIR /local
 USER node
 EXPOSE 8787
-CMD ["node", "dist/server/server.js"]
+CMD ["node", "/app/dist/server/server.js"]

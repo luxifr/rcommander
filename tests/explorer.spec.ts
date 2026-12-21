@@ -1,7 +1,8 @@
 import { expect, test } from "@playwright/test";
-import { defaults } from "../src/model";
+import { address, defaults, type Bookmark, type BookmarkChange } from "../src/model";
 
 test.beforeEach(async ({ page }) => {
+  let bookmarks: Bookmark[] = [];
   await page.route("**/api/**", async route => {
     const req = route.request();
     const endpoint = new URL(req.url()).pathname;
@@ -9,6 +10,14 @@ test.beforeEach(async ({ page }) => {
       values: defaults, file: defaults, overrides: [], environment: {},
     } });
     if (endpoint === "/api/remotes") return route.fulfill({ json: ["Workspace", "Archive"] });
+    if (endpoint === "/api/bookmarks") {
+      if (req.method() === "POST") {
+        const { action, item }: BookmarkChange = req.postDataJSON();
+        bookmarks = bookmarks.filter(b => address(b) !== address(item));
+        if (action === "save") bookmarks.push(item);
+      }
+      return route.fulfill({ json: bookmarks });
+    }
     if (endpoint === "/api/list") {
       const { remote, path } = req.postDataJSON();
       const items = remote === "Archive" ? [] : path ? ["nested.txt"] : ["folder", "one.txt", "two.txt"];
@@ -19,6 +28,55 @@ test.beforeEach(async ({ page }) => {
     }
     if (endpoint === "/api/jobs" || endpoint === "/api/transfer") return route.fulfill({ json: [] });
     return route.abort();
+  });
+});
+
+test.describe("Bookmarks", () => {
+  test("bookmarks open opposite without clearing marks and support search, pin, rename and removal", async ({ page }) => {
+    await page.goto("/");
+    const a = page.getByRole("region", { name: "Pane A" });
+    const b = page.getByRole("region", { name: "Pane B" });
+    await b.getByTitle("Bookmark current folder").click();
+    await expect(b.getByTitle("Remove bookmark", { exact: true })).toBeVisible();
+    await b.getByRole("combobox").selectOption("Workspace");
+    await a.getByTitle("folder", { exact: true }).dblclick();
+    await a.getByTitle("Bookmark current folder").click();
+    await expect(a.getByTitle("Remove bookmark", { exact: true })).toBeVisible();
+    await a.getByLabel("Mark nested.txt").click();
+    await page.keyboard.press("Control+\\");
+    const menu = a.getByRole("region", { name: "Bookmarks" });
+    await menu.getByTitle("Rename bookmark").last().click();
+    await menu.getByLabel("Bookmark name").fill("Inbox");
+    await page.keyboard.press("Enter");
+    await expect(menu.getByText("Inbox")).toBeVisible();
+    await menu.getByTitle("Pin", { exact: true }).last().click();
+    await expect(menu.locator(".jump").first()).toContainText("Inbox");
+    await menu.getByLabel("Find bookmark").fill("arch");
+    await page.keyboard.press("Shift+Enter");
+    await expect(b.getByRole("combobox")).toHaveValue("Archive");
+    await expect(a.getByLabel("Mark nested.txt")).toHaveAttribute("aria-pressed", "true");
+    await expect(a.getByLabel("Files A")).toBeFocused();
+    await page.reload();
+    await b.getByTitle(/Bookmarks/).click();
+    await b.getByText("Inbox").click();
+    await expect(b.getByText("nested.txt")).toBeVisible();
+    await b.getByTitle("Remove bookmark", { exact: true }).click();
+    await expect(b.getByTitle("Bookmark current folder")).toBeEnabled();
+  });
+
+  test("mobile bookmark navigation keeps basket sources ready for the new destination", async ({ page }) => {
+    await page.setViewportSize({ width: 360, height: 740 });
+    await page.goto("/");
+    await page.getByText("B · Archive:").click();
+    await page.getByTitle("Bookmark current folder").click();
+    await expect(page.getByTitle("Remove bookmark", { exact: true })).toBeVisible();
+    await page.getByText("A · Workspace:").click();
+    await page.getByLabel("Basket one.txt").click();
+    await page.getByTitle(/Bookmarks/).click();
+    await page.locator(".jump").click();
+    await page.getByText("Copy here").click();
+    await expect(page.getByRole("dialog")).toContainText("Workspace:one.txt");
+    await expect(page.getByRole("dialog")).toContainText("Archive:");
   });
 });
 
@@ -62,6 +120,33 @@ test("mobile basket keeps sources across folders and remote switches", async ({ 
   expect(body.destination.remote).toBe("Archive");
   expect(body.sources).toHaveLength(2);
   await expect(page.getByText("Move here")).toBeDisabled();
+});
+
+test("clear history requires confirmation and excludes active and newly finished transfers", async ({ page }) => {
+  const source = { remote: "Workspace", path: "one.txt", dir: false };
+  const job = { source, action: "copy", created: Date.now(), errors: [] };
+  let jobs = ["done", "failed", "running", "queued"].map(state => ({ ...job, id: state, state }));
+  const requests: string[][] = [];
+  await page.route("**/api/jobs", route => route.fulfill({ json: jobs }));
+  await page.route("**/api/jobs/clear", route => {
+    const { ids } = route.request().postDataJSON();
+    requests.push(ids);
+    jobs = jobs.filter(j => !ids.includes(j.id));
+    return route.fulfill({ json: true });
+  });
+  await page.goto("/");
+  await page.getByText("History (4)").click();
+  await page.getByRole("button", { name: "Clear history" }).click();
+  await page.getByRole("button", { name: "Cancel" }).click();
+  expect(requests).toEqual([]);
+  await page.getByRole("button", { name: "Clear history" }).click();
+  jobs.push({ ...job, id: "late", state: "failed" });
+  await expect(page.locator(".monitor")).toContainText("2 failed");
+  await page.getByRole("button", { name: "Confirm clear" }).click();
+  await expect(page.locator(".monitor")).toContainText("History (3)");
+  expect(requests).toEqual([["done", "failed"]]);
+  await expect(page.locator(".monitor")).toContainText("1 queued");
+  await expect(page.locator(".monitor")).toContainText("1 failed");
 });
 
 test("running progress and unreviewed failure remain visible together", async ({ page }) => {

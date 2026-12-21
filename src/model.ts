@@ -39,6 +39,12 @@ export const location = z.object({
   remote: z.string().min(1).regex(/^[^:,/\\\0]+$/),
   path: z.string().refine(p => !p || p.split("/").every(n => filename.safeParse(n).success), "Invalid path"),
 });
+export const bookmark = location.extend({
+  name: z.string().trim().min(1),
+  pinned: z.boolean(),
+});
+export type Bookmark = z.infer<typeof bookmark>;
+export type BookmarkChange = { action: "save" | "remove"; item: Bookmark };
 export const source = location.extend({ path: location.shape.path.nonempty(), dir: z.boolean() });
 export const transfer = z.object({
   action: z.enum(["copy", "move"]),

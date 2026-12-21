@@ -44,6 +44,23 @@ your backend needs them. If using local aliases, also mount the paths they
 reference. Mount `/data` persistently for the journal and settings. Use one
 server per data directory.
 
+### Local filesystem in Docker
+
+The app files stay in `/app`, but Node and rclone run from `/local`. With
+this entry in `rclone.conf`, `Local:` therefore opens an empty directory by
+default, not the application files or the container root:
+
+```ini
+[Local]
+type = local
+```
+
+Add `-v /srv/photos:/local/photos:ro` to `docker run` to browse the host
+directory as `Local:photos`. Mount directly at `/local` to show its contents
+at the remote root instead. For a writable destination, omit `:ro` and grant
+UID 1000 write access on the host. The working directory is not a filesystem
+sandbox; absolute paths in other remote configurations still work.
+
 **There is no login.** Anyone reaching the app can read files, move or delete
 data and change settings. Protect the entire origin, including `/api`, at
 your reverse proxy. Don't expose Vite. Node starts one `rclone rcd` on a private
@@ -61,14 +78,28 @@ No raw RC listener or arbitrary command endpoint is published.
   folders and remotes. Choose the target in either tab and tap **Copy here**
   or **Move here**. Delete acts on the basket. Open the basket to remove
   individual sources or rename a single item. The basket lasts until reload.
+- **Bookmarks:** click the star beside a pane's path to save that folder or
+  remote root. Click the filled star to remove it. The bookmark button shows
+  the shared count and opens a list with search, pin, rename and remove actions.
+  Search matches labels and full paths. Use Up/Down and Enter to open here,
+  or Shift+Enter (the two-arrow button) to open opposite without disturbing
+  the source pane. On mobile, pick a bookmark to browse there with your basket
+  intact. Opening a bookmark never starts a transfer.
+- Bookmarks are shared across clients in `bookmarks.yaml` under `RCMD_DATA`.
+  Reload to see changes from another client. Names are labels, not remote
+  renames. Removing a bookmark never deletes the folder. Unavailable remotes
+  remain listed so you can remove their bookmarks.
 - **Transfers** opens the journal. Each selected source is queued separately.
   One job runs at a time; rclone transfers files inside a folder in parallel.
   You can close the browser. Failed jobs stay flagged until acknowledged
-  or retried. Expand the error report for file names and rclone diagnostics.
+  or retried, unless you clear history. Expand the error report for file names and rclone diagnostics.
   Retry submits that source with current settings, not the entire selection.
   Folders are rescanned; unchanged files are normally skipped. A move can
   already have removed successfully transferred files from the source.
   Check both sides before retrying a partial move or an interrupted job.
+- **History (F10) → Clear history** permanently removes finished operations
+  for everyone, including error reports and retry options, even with the
+  failures filter on. Confirmation leaves files and active or queued jobs alone.
 - The server atomically replaces `jobs.json` when jobs change state. History
   is retained without automatic pruning. Restarting resumes queued jobs and
   flags an in-flight job as interrupted rather than blindly replaying it.
@@ -78,6 +109,7 @@ No raw RC listener or arbitrary command endpoint is published.
 | Keys | Action |
 | --- | --- |
 | Tab / Ctrl+U | Switch / swap panes |
+| `Ctrl+\` | Open or close the active pane's bookmarks |
 | Arrows, Home, End, PgUp, PgDn | Navigate |
 | Enter / Backspace | Open / parent |
 | Space / Insert | Mark / mark and advance |

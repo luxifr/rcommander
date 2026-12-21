@@ -1,8 +1,9 @@
+import { join } from "node:path";
 import express, { type ErrorRequestHandler } from "express";
 import { z } from "zod";
-import { config, saveConfig } from "./config.ts";
-import { acknowledge, Conflict, enqueue, jobs, plan, recover } from "./jobs.ts";
-import { filename, location, source, transfer, type Place } from "./model.ts";
+import { bookmarks, changeBookmark, config, saveConfig } from "./config.ts";
+import { acknowledge, clearHistory, Conflict, enqueue, jobs, plan, recover } from "./jobs.ts";
+import { bookmark, filename, location, source, transfer, type Place } from "./model.ts";
 import { list, remotes, rc, params, startDaemon } from "./rclone.ts";
 
 const app = express();
@@ -26,6 +27,12 @@ async function verify(...places: Place[]) {
 app.get("/api/config", (_, res) => res.json(config));
 app.put("/api/config", (req, res) => res.json(saveConfig(req.body)));
 app.get("/api/remotes", async (_, res) => res.json(await remotes()));
+app.get("/api/bookmarks", (_, res) => res.json(bookmarks));
+app.post("/api/bookmarks", async (req, res) => {
+  const change = z.object({ action: z.enum(["save", "remove"]), item: bookmark }).parse(req.body);
+  if (change.action === "save") await verify(change.item);
+  res.json(changeBookmark(change));
+});
 app.post("/api/list", async (req, res) => {
   const place = location.parse(req.body);
   await verify(place);
@@ -71,6 +78,11 @@ app.get("/api/jobs", (_, res) => {
     },
   })).reverse());
 });
+app.post("/api/jobs/clear", (req, res) => {
+  const { ids } = z.object({ ids: z.array(z.string()).min(1) }).parse(req.body);
+  clearHistory(new Set(ids));
+  res.json(true);
+});
 app.get("/api/jobs/:id", (req, res) => {
   const job = jobs.find(j => j.id === req.params.id);
   if (!job) throw new Conflict("Job not found");
@@ -100,7 +112,7 @@ const errors: ErrorRequestHandler = (err, _req, res, _next) => {
   }
 };
 app.use(errors);
-app.use(express.static("dist/web"));
+app.use(express.static(join(import.meta.dirname, "../web")));
 const port = Number(process.env.PORT || 8787);
 const host = process.env.HOST || "127.0.0.1";
 await startDaemon();

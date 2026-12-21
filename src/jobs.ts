@@ -6,9 +6,15 @@ import { address, basename, join, type Job, type Place, type Transfer } from "./
 import { execute } from "./rclone.ts";
 
 const journal = diskPath(data, "jobs.json");
-export const jobs: Job[] = existsSync(journal) ? JSON.parse(readFileSync(journal, "utf8")) : [];
-const save = () => atomicWrite(journal, JSON.stringify(jobs));
+export let jobs: Job[] = existsSync(journal) ? JSON.parse(readFileSync(journal, "utf8")) : [];
+const save = (records = jobs) => atomicWrite(journal, JSON.stringify(records));
 export class Conflict extends Error {}
+
+export function clearHistory(ids: Set<string>) {
+  const kept = jobs.filter(job => !ids.has(job.id) || job.state === "queued" || job.state === "running");
+  save(kept);
+  jobs = kept;
+}
 
 function contains(a: Place, b: Place) {
   return a.remote === b.remote && (a.path === b.path || b.path.startsWith(`${a.path}/`));
@@ -35,8 +41,10 @@ let busy = false;
 async function drain() {
   if (busy) return;
   busy = true;
-  for (const job of jobs) {
-    if (job.state !== "queued") continue;
+  // Clearing history can replace the journal while execute() is pending.
+  while (true) {
+    const job = jobs.find(j => j.state === "queued");
+    if (!job) break;
     job.state = "running";
     save();
     try {

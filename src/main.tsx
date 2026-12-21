@@ -6,6 +6,7 @@ import { playSfx, setSfxEnabled } from "./components/evangelion/sfx";
 import { address, basename, defaults, join, type Config, type Entry, type Job, type Place, type Source } from "./model";
 import { api, useJobs, useMobile } from "./client";
 import { Pane, usePane } from "./Pane";
+import { Bookmarks, useBookmarks } from "./Bookmarks";
 import { History, Monitor } from "./Monitor";
 import { SettingsForm } from "./Settings";
 import "./style.css";
@@ -14,6 +15,7 @@ const keys = ["Help", "Basket", "View", "Rename", "Copy", "Move", "Mkdir", "Dele
 type Action = typeof keys[number];
 type Modal =
   | { title: "Help" | "Basket" | "Settings" | "History" }
+  | { title: "Clear history"; jobs: Job[] }
   | { title: "View"; item: Source }
   | { title: "Mkdir" | "Rename"; place: Place; item?: Source }
   | { title: "Copy" | "Move" | "Delete"; sources: Source[]; destination?: Place; basket: boolean }
@@ -63,6 +65,7 @@ function Commander({ initial, remotes }: { initial: Config; remotes: string[] })
   const [busy, lock] = useState(false);
   const dragging = useRef<Source[]>([]);
   const feed = useJobs(opts.pollMs);
+  const bookmarks = useBookmarks();
   const completed = feed.jobs.find(job => job.finished)?.id;
   const left = usePane(remotes.includes(opts.leftRemote) ? opts.leftRemote : remotes[0] || "", opts.showHidden, revision);
   const right = usePane(remotes.includes(opts.rightRemote) ? opts.rightRemote : remotes[1] || remotes[0] || "", opts.showHidden, revision);
@@ -134,6 +137,7 @@ function Commander({ initial, remotes }: { initial: Config; remotes: string[] })
   }
   useEffect(() => {
     function key(e: KeyboardEvent) {
+      if (e.target instanceof Element && e.target.closest(".hotlist")) return;
       if (modal || e.altKey || e.metaKey || e.target instanceof HTMLInputElement) return;
       if (e.target instanceof HTMLSelectElement && ["ArrowUp", "ArrowDown", "Enter", " "].includes(e.key)) return;
       if (e.ctrlKey) {
@@ -191,7 +195,14 @@ function Commander({ initial, remotes }: { initial: Config; remotes: string[] })
           open={item => { if (item.dir) pane.go(item.path); else show({ title: "View", item }); }}
           drag={items => { dragging.current = items; }} drop={(destination, move) => {
             if (dragging.current.length) show({ title: move ? "Move" : "Copy", sources: dragging.current, destination, basket: false });
-          }} />)}
+          }}>
+          <Bookmarks store={bookmarks} active={side === i} place={pane.place} remotes={remotes} mobile={mobile}
+            focusList={() => pane.list.current?.focus()}
+            jump={(item, opposite) => {
+              const target = opposite ? panes[1 - i] : pane;
+              if (address(target.place) !== address(item)) target.go(item.path, item.remote);
+            }} />
+        </Pane>)}
       </main>}
     <Monitor feed={feed} expand={() => invoke("History")} />
     <nav className="keys">
@@ -203,6 +214,7 @@ function Commander({ initial, remotes }: { initial: Config; remotes: string[] })
     {modal && <Dialog key={modal.title} title={modal.title} close={() => { if (!busy) show(); }} error={error}>
       {modal.title === "Help" && <>
         <h3>File commander</h3>
+        <p>Star a folder to bookmark it. Ctrl+\ opens the bookmark list. Search by name or path, use ↑ ↓ and Enter to open, or Shift+Enter to change only the opposite pane. Bookmarks are shared across devices.</p>
         <p>Double-click to open. Mark files with the boxes or Ctrl-click. Shift-click selects a range. Copy and Move target the opposite directory. Drag across panes to copy, hold Shift to move.</p>
         <p>On small screens, tap a name to open it. Tick boxes to collect sources across directories, navigate to the destination, then choose Copy here or Move here. Delete acts on the whole basket.</p>
         <dl>{[["Tab", "Switch pane"], ["↑ ↓ / PgUp PgDn", "Move cursor"], ["Enter / Backspace", "Open / parent"], ["Space / Insert", "Mark / mark and advance"], ["Ctrl+A / Esc", "Mark all / clear"], ["/", "Filter"], ["Ctrl+R / Ctrl+U", "Refresh / swap panes"], ["Shift+F6", "Rename"], ...keys.map((k, i) => [`F${i + 1}`, k])].map(([k, desc]) => <div key={k}><dt>{k}</dt><dd>{desc}</dd></div>)}</dl>
@@ -210,7 +222,18 @@ function Commander({ initial, remotes }: { initial: Config; remotes: string[] })
       {modal.title === "Settings" && <SettingsForm config={config} remotes={remotes} busy={busy}
         save={next => submit(async () => setConfig(await api<Config>("config", next, "PUT")))} />}
       {modal.title === "History" && <History feed={feed} retry={job => show({ title: "Retry", job })}
+        clear={jobs => show({ title: "Clear history", jobs })}
         ack={job => submit(() => api(`jobs/${job.id}/ack`, {}), true)} />}
+      {modal.title === "Clear history" && <>
+        <p>Permanently remove {modal.jobs.length} finished {modal.jobs.length === 1 ? "operation" : "operations"} from the shared history?</p>
+        <p>This includes failed operations ({modal.jobs.filter(j => j.state === "failed").length}),
+          their error reports and retry options. Files, running transfers and queued jobs are unaffected.</p>
+        <div className="actions">
+          <button className="eu-btn" disabled={busy} onClick={() => show({ title: "History" })}>Cancel</button>
+          <button className="eu-btn" data-variant="emergency" disabled={busy} onClick={() =>
+            submit(() => api("jobs/clear", { ids: modal.jobs.map(j => j.id) }))}>Confirm clear</button>
+        </div>
+      </>}
       {modal.title === "View" && <>
         <Preview item={modal.item} />
         <div className="actions">

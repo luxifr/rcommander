@@ -2,7 +2,7 @@
 set -eu
 # No mounts, network or host rclone configuration. Only in-memory destinations.
 docker run --rm -i --read-only --network none --tmpfs /tmp \
-  -e RCMD_DATA=/tmp/data -e RCMD_THEME=mono \
+  -e RCMD_DATA=/tmp/data -e RCMD_THEME=mono -e RCLONE_CONFIG_LOCAL_TYPE=local \
   -e RCLONE_CONFIG_BUILD_TYPE=alias -e RCLONE_CONFIG_BUILD_REMOTE=/app/dist/web \
   -e RCLONE_CONFIG_SCRATCH_TYPE=memory -e RCLONE_CONFIG_BUFFER_TYPE=memory \
   rcommander:local node --input-type=module <<'JS'
@@ -11,7 +11,7 @@ import { setTimeout as wait } from "node:timers/promises";
 import { once } from "node:events";
 import { spawn } from "node:child_process";
 async function start() {
-  const child = spawn("node", ["dist/server/server.js"], {stdio: ["ignore","pipe","inherit"]});
+  const child = spawn("node", ["/app/dist/server/server.js"], {stdio: ["ignore","pipe","inherit"]});
   await once(child.stdout, "data");
   return child;
 }
@@ -37,6 +37,9 @@ async function finish([id], expected) {
   throw new Error("Job timeout");
 }
 try {
+  const page = await fetch("http://127.0.0.1:8787/");
+  assert.match(await page.text(), /<title>RCommander<\/title>/);
+  assert.deepEqual(await api("list", {remote:"local", path:""}), []);
   const {file, values} = await api("config");
   assert.equal(values.theme, "mono");
   const saved = await api("config", {file, overrides:["theme"]}, "PUT");
