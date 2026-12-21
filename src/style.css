@@ -97,8 +97,8 @@ option { background: var(--eu-bg); color: var(--eu-ink); }
 .remote svg, .top svg { font-size: 17px; }
 .path { position: relative; height: 36px; flex: none; color: var(--eu-ink); }
 .path button { height: 100%; color: var(--hot); padding: 0 9px; white-space: nowrap; }
-.crumbs { flex: 1; overflow-x: auto; height: 100%; scrollbar-width: none; }
-.crumbs button { padding: 0 4px; color: var(--eu-ink); }
+.crumbs { flex: 1; min-width: 0; overflow-x: auto; height: 100%; scrollbar-width: thin; }
+.crumbs button { flex: none; padding: 0 4px; color: var(--eu-ink); }
 .bookmarks { display: flex; height: 100%; }
 .bookmarks > button { padding: 0 7px; gap: 3px; }
 .path .bookmarks > button[aria-expanded=true] { background: var(--hot); color: var(--eu-accent-ink); }
@@ -189,6 +189,7 @@ option { background: var(--eu-bg); color: var(--eu-ink); }
 .job b { align-self: start; }
 .job time { margin-left: auto; flex: none; }
 .job time, .readout { color: var(--eu-muted); font-size: .9em; }
+.eta { white-space: nowrap; }
 .keys { gap: 5px; display: grid; grid-template-columns: repeat(10, minmax(0, 1fr)); font-size: min(1em, 1.38vw); }
 .keys button { background: var(--hot); color: var(--eu-accent-ink); height: 34px; text-transform: uppercase; justify-content: flex-start; gap: 0; }
 kbd { font: 400 .96em var(--eva-mono); color: var(--hot); background: var(--eu-bg); margin: 0 8% 0 3px; padding: 4px; min-width: 2em; }

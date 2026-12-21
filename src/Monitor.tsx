@@ -4,7 +4,7 @@ import { useOverflowTooltip } from "./OverflowTooltip";
 import { Activity, AlertTriangle, Check, ChevronDown, ChevronUp, RotateCw, Trash2 } from "lucide-react";
 import { EvaProgress } from "./components/evangelion/progress";
 import { address, type Job } from "./model";
-import { api, bytes, type useJobs } from "./client";
+import { api, bytes, formatEta, type useJobs } from "./client";
 
 type Feed = ReturnType<typeof useJobs>;
 function transferRoute(job: Job) {
@@ -24,7 +24,8 @@ export function JobLine({ job }: { job: Job }) {
       value={s?.totalBytes ? Math.min(100, 100 * s.bytes / s.totalBytes) : null} />}
     {s && (running || s.totalBytes > 0) && <div className="readout">
       {bytes(s.bytes)} / {bytes(s.totalBytes)} · {s.transfers}/{s.totalTransfers} files
-      {running && ` · ${bytes(s.speed)}/s${s.eta != null ? ` · ETA ${s.eta}s` : ""}`}
+      {running && ` · ${bytes(s.speed)}/s`}
+      {running && s.eta != null && s.eta >= 0 && <> · <span className="eta">ETA {formatEta(s.eta)}</span></>}
     </div>}
     {job.state === "failed" && <div className="problem">{job.errors[0]}</div>}
   </div>;

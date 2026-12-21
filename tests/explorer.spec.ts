@@ -31,6 +31,37 @@ test.beforeEach(async ({ page }) => {
   });
 });
 
+test("long breadcrumbs scroll without shrinking or snapping back on rerender", async ({ page }) => {
+  const parts = ["Video", "Shows", "A long series name with several words", "Season 1", "Behind the scenes"];
+  const bookmark = { remote: "Workspace", path: parts.join("/"), name: "Series", pinned: false };
+  await page.route("**/api/bookmarks", route => route.fulfill({ json: [bookmark] }));
+  await page.setViewportSize({ width: 960, height: 740 });
+  await page.goto("/");
+  const pane = page.getByRole("region", { name: "Pane A" });
+  await pane.getByTitle(/Bookmarks/).click();
+  await pane.getByText("Series", { exact: true }).click();
+  const crumbs = pane.locator(".crumbs");
+  const buttons = crumbs.getByRole("button");
+  await expect(buttons).toHaveCount(parts.length);
+  await expect(buttons.last()).toBeInViewport({ ratio: 1 });
+  for (const width of [960, 360]) {
+    await page.setViewportSize({ width, height: 740 });
+    expect(await crumbs.evaluate(el => el.scrollWidth > el.clientWidth)).toBe(true);
+    expect(await buttons.evaluateAll(items => items.every(el => el.clientWidth >= el.scrollWidth))).toBe(true);
+    await crumbs.hover();
+    await page.mouse.wheel(0, -1000);
+    await expect.poll(() => crumbs.evaluate(el => el.scrollLeft)).toBe(0);
+    await pane.getByLabel("Filter A").fill(String(width));
+    await expect(buttons.first()).toBeInViewport({ ratio: 1 });
+    await crumbs.hover();
+    await page.mouse.wheel(1000, 0);
+    await expect.poll(() => crumbs.evaluate(el =>
+      Math.abs(el.scrollWidth - el.clientWidth - el.scrollLeft))).toBeLessThan(1);
+  }
+  await buttons.first().click();
+  await expect(buttons).toHaveCount(1);
+});
+
 test("returning to the explorer restores both views and matches the cursor by path", async ({ page }) => {
   let names = Array.from({ length: 70 }, (_, i) => `item-${i}.txt`);
   await page.route("**/api/list", route => {
@@ -273,6 +304,24 @@ test("long paths truncate inside the transfer monitor and wrap in history", asyn
   const full = page.getByRole("dialog").locator(".job-info span");
   await expect(full).toContainText(`Archive:${path}`);
   expect(await full.evaluate(el => el.scrollWidth <= el.clientWidth)).toBe(true);
+});
+
+test("transfer ETA includes each relevant unit and omits unknown estimates", async ({ page }) => {
+  const estimates = [59, 60, 2972, 3600, 3661, 86400, 183845, null];
+  const jobs = estimates.map((eta, i) => ({
+    id: String(i), state: "running", action: "copy", created: Date.now(), errors: [],
+    source: { remote: "Workspace", path: "file.txt", dir: false },
+    stats: { bytes: 1, totalBytes: 100, transfers: 0, totalTransfers: 1, speed: 1, eta },
+  }));
+  await page.route("**/api/jobs", route => route.fulfill({ json: jobs }));
+  await page.goto("/");
+  await expect(page.locator(".monitor .readout")).toContainText("ETA 59s");
+  await page.locator(".monitor").click();
+  const readouts = page.getByRole("dialog").locator(".readout");
+  await expect(readouts).toHaveCount(estimates.length);
+  expect((await readouts.allTextContents()).map(text => text.split("ETA ")[1])).toEqual([
+    "59s", "1m 0s", "49m 32s", "1h 0m 0s", "1h 1m 1s", "1d 0h 0m 0s", "2d 3h 4m 5s", undefined,
+  ]);
 });
 
 test("running progress and unreviewed failure remain visible together", async ({ page }) => {

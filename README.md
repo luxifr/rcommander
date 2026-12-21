@@ -76,6 +76,8 @@ No raw RC listener or arbitrary command endpoint is published.
   before submitting. Folders retain their names; copying never mirrors deletions.
 - Hover over a truncated filename, bookmark or transfer path to see the full
   text in an EVA tooltip. Labels that fit do not show a tooltip.
+- Scroll long folder paths horizontally with a swipe, trackpad or mouse
+  wheel. Select any breadcrumb to open that directory.
 - Small screens: tap names to open, tick boxes to collect sources across
   folders and remotes. Choose the target in either tab and tap **Copy here**
   or **Move here**. Delete acts on the basket. Open the basket to remove
@@ -99,6 +101,8 @@ No raw RC listener or arbitrary command endpoint is published.
   remain listed so you can remove their bookmarks.
 - **Transfers** opens the journal. Each selected source is queued separately.
   One job runs at a time; rclone transfers files inside a folder in parallel.
+  When available, the ETA shows remaining time in days, hours, minutes
+  and seconds, omitting leading zero units.
   You can close the browser. Failed jobs stay flagged until acknowledged
   or retried, unless you clear history. Expand the error report for file names and rclone diagnostics.
   Retry submits that source with current settings, not the entire selection.

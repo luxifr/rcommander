@@ -106,6 +106,10 @@ interface PaneProps {
 export function Pane({ pane: p, label, active, activate, remotes, mobile, basket, toggleBasket, open, drag, drop, children, saveScroll }: PaneProps) {
   const [over, setOver] = useState(false);
   const tooltip = useOverflowTooltip();
+  const crumbs = useRef<HTMLDivElement>(null);
+  useLayoutEffect(() => {
+    if (crumbs.current) crumbs.current.scrollLeft = crumbs.current.scrollWidth;
+  }, [p.place]);
   const previousView = useRef<{ place: Place; cursor?: string } | undefined>(undefined);
   useLayoutEffect(() => {
     if (p.loading || p.error || !p.list.current) return;
@@ -142,7 +146,9 @@ export function Pane({ pane: p, label, active, activate, remotes, mobile, basket
     </header>
     <div className="path">
       <button title="Root" onClick={() => p.go("")}><FolderOpen /> /</button>
-      <div className="crumbs" ref={node => { if (node) node.scrollLeft = node.scrollWidth; }}>
+      <div className="crumbs" ref={crumbs} onWheel={e => {
+        if (!e.deltaX && !e.shiftKey && !e.ctrlKey) e.currentTarget.scrollLeft += e.deltaY;
+      }}>
         {parts.map((part, i) => <button key={i} onClick={() => p.go(parts.slice(0, i + 1).join("/"))}>{part} /</button>)}
       </div>
       {children}

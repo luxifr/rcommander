@@ -49,6 +49,19 @@ export function bytes(n: number) {
   return `${(n / 1024 ** i).toFixed(i ? 1 : 0)} ${["B", "KiB", "MiB", "GiB", "TiB", "PiB"][i]}`;
 }
 
+export function formatEta(eta: number) {
+  const seconds = Math.floor(eta);
+  const minutes = Math.floor(seconds / 60);
+  const hours = Math.floor(minutes / 60);
+  const days = Math.floor(hours / 24);
+  const parts = [];
+  if (days) parts.push(`${days}d`);
+  if (hours) parts.push(`${hours % 24}h`);
+  if (minutes) parts.push(`${minutes % 60}m`);
+  parts.push(`${seconds % 60}s`);
+  return parts.join(" ");
+}
+
 export const narrow = matchMedia("(max-width: 800px)");
 export function useMobile() {
   const [mobile, set] = useState(narrow.matches);
