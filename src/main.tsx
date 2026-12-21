@@ -15,6 +15,7 @@ const keys = ["Help", "Basket", "View", "Rename", "Copy", "Move", "Mkdir", "Dele
 type Action = typeof keys[number];
 type Modal =
   | { title: "Help" | "Basket" | "Settings" | "History" }
+  | { title: "Clear history"; jobs: Job[] }
   | { title: "View"; item: Source }
   | { title: "Mkdir" | "Rename"; place: Place; item?: Source }
   | { title: "Copy" | "Move" | "Delete"; sources: Source[]; destination?: Place; basket: boolean }
@@ -221,7 +222,18 @@ function Commander({ initial, remotes }: { initial: Config; remotes: string[] })
       {modal.title === "Settings" && <SettingsForm config={config} remotes={remotes} busy={busy}
         save={next => submit(async () => setConfig(await api<Config>("config", next, "PUT")))} />}
       {modal.title === "History" && <History feed={feed} retry={job => show({ title: "Retry", job })}
+        clear={jobs => show({ title: "Clear history", jobs })}
         ack={job => submit(() => api(`jobs/${job.id}/ack`, {}), true)} />}
+      {modal.title === "Clear history" && <>
+        <p>Permanently remove {modal.jobs.length} finished {modal.jobs.length === 1 ? "operation" : "operations"} from the shared history?</p>
+        <p>This includes failed operations ({modal.jobs.filter(j => j.state === "failed").length}),
+          their error reports and retry options. Files, running transfers and queued jobs are unaffected.</p>
+        <div className="actions">
+          <button className="eu-btn" disabled={busy} onClick={() => show({ title: "History" })}>Cancel</button>
+          <button className="eu-btn" data-variant="emergency" disabled={busy} onClick={() =>
+            submit(() => api("jobs/clear", { ids: modal.jobs.map(j => j.id) }))}>Confirm clear</button>
+        </div>
+      </>}
       {modal.title === "View" && <>
         <Preview item={modal.item} />
         <div className="actions">

@@ -122,6 +122,33 @@ test("mobile basket keeps sources across folders and remote switches", async ({ 
   await expect(page.getByText("Move here")).toBeDisabled();
 });
 
+test("clear history requires confirmation and excludes active and newly finished transfers", async ({ page }) => {
+  const source = { remote: "Workspace", path: "one.txt", dir: false };
+  const job = { source, action: "copy", created: Date.now(), errors: [] };
+  let jobs = ["done", "failed", "running", "queued"].map(state => ({ ...job, id: state, state }));
+  const requests: string[][] = [];
+  await page.route("**/api/jobs", route => route.fulfill({ json: jobs }));
+  await page.route("**/api/jobs/clear", route => {
+    const { ids } = route.request().postDataJSON();
+    requests.push(ids);
+    jobs = jobs.filter(j => !ids.includes(j.id));
+    return route.fulfill({ json: true });
+  });
+  await page.goto("/");
+  await page.getByText("History (4)").click();
+  await page.getByRole("button", { name: "Clear history" }).click();
+  await page.getByRole("button", { name: "Cancel" }).click();
+  expect(requests).toEqual([]);
+  await page.getByRole("button", { name: "Clear history" }).click();
+  jobs.push({ ...job, id: "late", state: "failed" });
+  await expect(page.locator(".monitor")).toContainText("2 failed");
+  await page.getByRole("button", { name: "Confirm clear" }).click();
+  await expect(page.locator(".monitor")).toContainText("History (3)");
+  expect(requests).toEqual([["done", "failed"]]);
+  await expect(page.locator(".monitor")).toContainText("1 queued");
+  await expect(page.locator(".monitor")).toContainText("1 failed");
+});
+
 test("running progress and unreviewed failure remain visible together", async ({ page }) => {
   const source = { remote: "Workspace", path: "folder", dir: true };
   const target = { ...source, remote: "Archive" };

@@ -92,11 +92,14 @@ No raw RC listener or arbitrary command endpoint is published.
 - **Transfers** opens the journal. Each selected source is queued separately.
   One job runs at a time; rclone transfers files inside a folder in parallel.
   You can close the browser. Failed jobs stay flagged until acknowledged
-  or retried. Expand the error report for file names and rclone diagnostics.
+  or retried, unless you clear history. Expand the error report for file names and rclone diagnostics.
   Retry submits that source with current settings, not the entire selection.
   Folders are rescanned; unchanged files are normally skipped. A move can
   already have removed successfully transferred files from the source.
   Check both sides before retrying a partial move or an interrupted job.
+- **History (F10) → Clear history** permanently removes finished operations
+  for everyone, including error reports and retry options, even with the
+  failures filter on. Confirmation leaves files and active or queued jobs alone.
 - The server atomically replaces `jobs.json` when jobs change state. History
   is retained without automatic pruning. Restarting resumes queued jobs and
   flags an in-flight job as interrupted rather than blindly replaying it.

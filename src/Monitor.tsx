@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { Activity, AlertTriangle, Check, ChevronDown, ChevronUp, RotateCw } from "lucide-react";
+import { Activity, AlertTriangle, Check, ChevronDown, ChevronUp, RotateCw, Trash2 } from "lucide-react";
 import { EvaProgress } from "./components/evangelion/progress";
 import { address, type Job } from "./model";
 import { api, bytes, type useJobs } from "./client";
@@ -52,11 +52,19 @@ function Report({ id }: { id: string }) {
   </details>;
 }
 
-export function History({ feed, retry, ack }: { feed: Feed; retry: (job: Job) => void; ack: (job: Job) => void }) {
+export function History({ feed, retry, ack, clear }: {
+  feed: Feed; retry: (job: Job) => void; ack: (job: Job) => void; clear: (jobs: Job[]) => void;
+}) {
   const [failedOnly, filter] = useState(false);
   const retried = new Set(feed.jobs.map(j => j.retryOf));
+  const finished = feed.jobs.filter(j => j.state === "done" || j.state === "failed");
   return <>
-    <label className="check"><input type="checkbox" checked={failedOnly} onChange={e => filter(e.target.checked)} /> Failures only</label>
+    <div className="history-tools">
+      <label className="check"><input type="checkbox" checked={failedOnly} onChange={e => filter(e.target.checked)} /> Failures only</label>
+      <button className="eu-btn" disabled={!finished.length || !!feed.offline} onClick={() => clear(finished)}>
+        <Trash2 /> Clear history
+      </button>
+    </div>
     {!feed.jobs.length && <p>No operations yet.</p>}
     {feed.jobs.filter(j => !failedOnly || j.state === "failed").map(job => <article key={job.id}>
       <JobLine job={job} />

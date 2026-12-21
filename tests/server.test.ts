@@ -97,4 +97,11 @@ test("private RC: settings, browsing, transfers, persistent failure and retry", 
   assert.equal(existsSync(join(root, "from/folder/conflict")), false);
   assert.equal(readFileSync(join(root, "to/folder/conflict"), "utf8"), "new content");
   assert.equal((await api(`jobs/${id}`)).acknowledged, true);
+  await api("jobs/clear", { ids: [copy, id] });
+  assert.deepEqual((await api("jobs")).map((job: Job) => job.id), [retry]);
+  await assert.rejects(api(`jobs/${id}`), /Job not found/);
+  await api("jobs/clear", { ids: [retry] });
+  assert.deepEqual(await api("jobs"), []);
+  assert.deepEqual(JSON.parse(readFileSync(join(root, "jobs.json"), "utf8")), []);
+  assert.equal(readFileSync(join(root, "to/folder/conflict"), "utf8"), "new content");
 });

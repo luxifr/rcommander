@@ -207,6 +207,7 @@ h3 { color: var(--hot); font-size: 1.15em; }
 .body { overflow: auto; padding: 0 16px 16px; }
 .body > :first-child { margin-top: 16px; }
 .actions { flex-wrap: wrap; gap: 10px; justify-content: flex-end; margin-top: 16px; }
+.history-tools { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 8px; }
 dialog .eu-btn { min-height: 36px; font-size: 15px; }
 dialog > .problem { background: var(--soft); padding: 12px; white-space: pre-wrap; max-height: 25dvh; overflow: auto; }
 .basket-line, .setting, article, dl div { border-bottom: 1px solid var(--dim); padding: 8px 0; }

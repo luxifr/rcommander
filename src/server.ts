@@ -2,7 +2,7 @@ import { join } from "node:path";
 import express, { type ErrorRequestHandler } from "express";
 import { z } from "zod";
 import { bookmarks, changeBookmark, config, saveConfig } from "./config.ts";
-import { acknowledge, Conflict, enqueue, jobs, plan, recover } from "./jobs.ts";
+import { acknowledge, clearHistory, Conflict, enqueue, jobs, plan, recover } from "./jobs.ts";
 import { bookmark, filename, location, source, transfer, type Place } from "./model.ts";
 import { list, remotes, rc, params, startDaemon } from "./rclone.ts";
 
@@ -77,6 +77,11 @@ app.get("/api/jobs", (_, res) => {
       errors: stats.errors, eta: stats.eta,
     },
   })).reverse());
+});
+app.post("/api/jobs/clear", (req, res) => {
+  const { ids } = z.object({ ids: z.array(z.string()).min(1) }).parse(req.body);
+  clearHistory(new Set(ids));
+  res.json(true);
 });
 app.get("/api/jobs/:id", (req, res) => {
   const job = jobs.find(j => j.id === req.params.id);
