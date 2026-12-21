@@ -43,12 +43,12 @@ test("returning to the explorer restores both views and matches the cursor by pa
   await page.goto("/");
   const a = page.getByRole("region", { name: "Pane A" });
   const b = page.getByRole("region", { name: "Pane B" });
-  await a.getByTitle("folder", { exact: true }).dblclick();
+  await a.getByRole("button", { name: "folder", exact: true }).dblclick();
   await a.getByLabel("Filter A").fill("item");
   await a.getByRole("button", { name: "name", exact: true }).click();
   await a.getByLabel("Mark item-68.txt").click();
   await a.getByLabel("Mark item-67.txt").click();
-  await a.getByTitle("item-65.txt", { exact: true }).click();
+  await a.getByRole("button", { name: "item-65.txt", exact: true }).click();
   await b.getByRole("combobox").selectOption("Workspace");
   await b.getByLabel("Filter B").fill("fold");
   await a.getByLabel("Files A").evaluate(node => { node.scrollTop = 500; });
@@ -69,7 +69,7 @@ test("returning to the explorer restores both views and matches the cursor by pa
 test("mobile returns to the selected tab and keeps the basket when revisiting", async ({ page }) => {
   await page.setViewportSize({ width: 360, height: 740 });
   await page.goto("/");
-  await page.getByTitle("folder", { exact: true }).click();
+  await page.getByRole("button", { name: "folder", exact: true }).click();
   await page.getByLabel("Basket nested.txt").click();
   await page.getByText("B · Archive:").click();
   await page.goto("about:blank");
@@ -86,7 +86,7 @@ test("mobile returns to the selected tab and keeps the basket when revisiting", 
 test("a removed remote resets only the affected pane and drops its basket entries", async ({ page }) => {
   await page.setViewportSize({ width: 360, height: 740 });
   await page.goto("/");
-  await page.getByTitle("folder", { exact: true }).click();
+  await page.getByRole("button", { name: "folder", exact: true }).click();
   await page.getByLabel("Basket nested.txt").click();
   await page.getByText("B · Archive:").click();
   await page.getByLabel("Filter B").fill("photos");
@@ -107,7 +107,7 @@ test.describe("Bookmarks", () => {
     await b.getByTitle("Bookmark current folder").click();
     await expect(b.getByTitle("Remove bookmark", { exact: true })).toBeVisible();
     await b.getByRole("combobox").selectOption("Workspace");
-    await a.getByTitle("folder", { exact: true }).dblclick();
+    await a.getByRole("button", { name: "folder", exact: true }).dblclick();
     await a.getByTitle("Bookmark current folder").click();
     await expect(a.getByTitle("Remove bookmark", { exact: true })).toBeVisible();
     await a.getByLabel("Mark nested.txt").click();
@@ -176,7 +176,7 @@ test("mobile basket keeps sources across folders and remote switches", async ({ 
   await page.goto("/");
   await expect(page.locator(".pane")).toHaveCount(1);
   await page.getByLabel("Basket one.txt").click();
-  await page.getByTitle("folder", { exact: true }).click();
+  await page.getByRole("button", { name: "folder", exact: true }).click();
   await page.getByLabel("Basket nested.txt").click();
   await page.getByText("B · Archive:").click();
   await page.getByText("Move here").click();
@@ -215,6 +215,64 @@ test("clear history requires confirmation and excludes active and newly finished
   expect(requests).toEqual([["done", "failed"]]);
   await expect(page.locator(".monitor")).toContainText("1 queued");
   await expect(page.locator(".monitor")).toContainText("1 failed");
+});
+
+test("EVA filename tips appear only for clipped explorer labels at the current pane width", async ({ page }) => {
+  const filename = "Project report 2026 - final revision.pdf";
+  await page.route("**/api/list", route => {
+    const { remote } = route.request().postDataJSON();
+    return route.fulfill({ json: [filename, "short.txt"].map(name => ({
+      remote, path: name, name, dir: false, size: 4, modified: "",
+    })) });
+  });
+  await page.setViewportSize({ width: 880, height: 740 });
+  await page.goto("/");
+  const pane = page.getByRole("region", { name: "Pane A" });
+  const file = pane.getByRole("button", { name: filename, exact: true });
+  const tooltip = page.getByRole("tooltip");
+  await expect(file).not.toHaveAttribute("title");
+  await file.hover();
+  await expect(tooltip).toHaveText(filename);
+  await expect(tooltip).toBeInViewport({ ratio: 1 });
+  await pane.getByRole("button", { name: "short.txt", exact: true }).hover();
+  await expect(tooltip).toBeHidden();
+  await page.setViewportSize({ width: 1700, height: 740 });
+  await file.hover();
+  await page.waitForTimeout(450);
+  await expect(tooltip).toBeHidden();
+});
+
+test("long paths truncate inside the transfer monitor and wrap in history", async ({ page }) => {
+  const path = `incoming/${"long-filename-".repeat(16)}.zip`;
+  const source = { remote: "Workspace", path, dir: false };
+  const job = { id: "long", state: "running", action: "copy", source,
+    target: { ...source, remote: "Archive" }, created: Date.now(), errors: [] };
+  await page.route("**/api/jobs", route => route.fulfill({ json: [job] }));
+  await page.goto("/");
+  const monitor = page.locator(".monitor");
+  const label = monitor.locator(".job-info span");
+  await expect(label).toContainText(`Archive:${path}`);
+  await expect(label).not.toHaveAttribute("title");
+  await expect(monitor).not.toHaveAttribute("title");
+  for (const width of [1395, 360]) {
+    await page.setViewportSize({ width, height: 740 });
+    expect(await monitor.evaluate(el => el.scrollWidth - el.clientWidth)).toBe(0);
+    expect(await label.evaluate(el => el.scrollWidth > el.clientWidth)).toBe(true);
+    await expect(label).toHaveCSS("text-overflow", "ellipsis");
+    await expect(monitor.getByRole("progressbar")).toBeInViewport({ ratio: 1 });
+    if (width > 800) await expect(monitor.locator("time")).toBeInViewport({ ratio: 1 });
+    await label.hover();
+    const tooltip = page.getByRole("tooltip");
+    await expect(tooltip).toHaveText(`COPY Workspace:${path} → Archive:${path}`);
+    await expect(tooltip).toBeInViewport({ ratio: 1 });
+    expect(await tooltip.evaluate(el => el.scrollWidth <= el.clientWidth)).toBe(true);
+    await page.mouse.move(0, 0);
+    await expect(tooltip).toBeHidden();
+  }
+  await monitor.click();
+  const full = page.getByRole("dialog").locator(".job-info span");
+  await expect(full).toContainText(`Archive:${path}`);
+  expect(await full.evaluate(el => el.scrollWidth <= el.clientWidth)).toBe(true);
 });
 
 test("running progress and unreviewed failure remain visible together", async ({ page }) => {

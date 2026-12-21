@@ -74,6 +74,8 @@ No raw RC listener or arbitrary command endpoint is published.
   are marked the cursor is the source. F5/F6 use the other open directory.
   Drag to the opposite pane to copy, or hold Shift to move. Confirm the paths
   before submitting. Folders retain their names; copying never mirrors deletions.
+- Hover over a truncated filename, bookmark or transfer path to see the full
+  text in an EVA tooltip. Labels that fit do not show a tooltip.
 - Small screens: tap names to open, tick boxes to collect sources across
   folders and remotes. Choose the target in either tab and tap **Copy here**
   or **Move here**. Delete acts on the basket. Open the basket to remove

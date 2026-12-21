@@ -1,17 +1,23 @@
 import { useState } from "react";
+import { TooltipTrigger } from "@ui-sdk/react/tooltip";
+import { useOverflowTooltip } from "./OverflowTooltip";
 import { Activity, AlertTriangle, Check, ChevronDown, ChevronUp, RotateCw, Trash2 } from "lucide-react";
 import { EvaProgress } from "./components/evangelion/progress";
 import { address, type Job } from "./model";
 import { api, bytes, type useJobs } from "./client";
 
 type Feed = ReturnType<typeof useJobs>;
+function transferRoute(job: Job) {
+  return `${job.action.toUpperCase()} ${address(job.source)}${job.target ? ` → ${address(job.target)}` : ""}`;
+}
+
 export function JobLine({ job }: { job: Job }) {
   const s = job.stats;
   const running = job.state === "running";
   return <div className={`job ${job.state}`}>
     <div className="job-info">
       <b>{job.state}</b>
-      <span>{job.action.toUpperCase()} {address(job.source)}{job.target && ` → ${address(job.target)}`}</span>
+      <span data-truncate>{transferRoute(job)}</span>
       <time>{new Date(job.finished || job.created).toLocaleString()}</time>
     </div>
     {running && <EvaProgress aria-label="Transfer progress" size="sm"
@@ -25,21 +31,26 @@ export function JobLine({ job }: { job: Job }) {
 }
 
 export function Monitor({ feed, expand }: { feed: Feed; expand: () => void }) {
+  const tooltip = useOverflowTooltip();
   const { jobs, failures, offline } = feed;
   const active = jobs.find(j => j.state === "running");
   const queued = jobs.filter(j => j.state === "queued").length;
   const latest = active || failures[0] || jobs[0];
-  return <button className="monitor" onClick={expand} title="Open operation history (F10)">
-    <div className="monitor-bar">
-      <strong><Activity /> Transfers</strong>
-      {offline ? <b className="alarm">Offline · stale status</b> : <b className="mint">{active ? "Running" : "Idle"}</b>}
-      <span>{queued} queued</span>
-      <span className={failures.length ? "alarm" : ""}>{failures.length > 0 && <AlertTriangle />}{failures.length} failed</span>
-      <span className="history">History ({jobs.length}) <ChevronUp /></span>
-    </div>
-    {offline && <div className="problem">{offline}</div>}
-    {latest && <JobLine job={latest} />}
-  </button>;
+  return <>
+    <TooltipTrigger controller={tooltip.controller} payload={latest && transferRoute(latest)}
+      className="monitor" onClick={expand} aria-keyshortcuts="F10">
+      <div className="monitor-bar">
+        <strong><Activity /> Transfers</strong>
+        {offline ? <b className="alarm">Offline · stale status</b> : <b className="mint">{active ? "Running" : "Idle"}</b>}
+        <span>{queued} queued</span>
+        <span className={failures.length ? "alarm" : ""}>{failures.length > 0 && <AlertTriangle />}{failures.length} failed</span>
+        <span className="history">History ({jobs.length}) <ChevronUp /></span>
+      </div>
+      {offline && <div className="problem">{offline}</div>}
+      {latest && <JobLine job={latest} />}
+    </TooltipTrigger>
+    {tooltip.content}
+  </>;
 }
 
 function Report({ id }: { id: string }) {

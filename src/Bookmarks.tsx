@@ -3,6 +3,8 @@ import { ArrowLeftRight, Bookmark as BookmarkIcon, Check, Pencil, Pin, Star, Tra
 import { api } from "./client";
 import { address, basename, type Bookmark, type BookmarkChange, type Place } from "./model";
 import { playSfx } from "./components/evangelion/sfx";
+import { TooltipTrigger } from "@ui-sdk/react/tooltip";
+import { useOverflowTooltip } from "./OverflowTooltip";
 
 export function useBookmarks() {
   const [items, setItems] = useState<Bookmark[]>([]);
@@ -37,6 +39,7 @@ interface Props {
 
 export function Bookmarks({ store, place, active, mobile, remotes, jump, focusList }: Props) {
   const { items, busy, error, update } = store;
+  const tooltip = useOverflowTooltip();
   const root = useRef<HTMLDivElement>(null);
   const search = useRef<HTMLInputElement>(null);
   const [open, setOpen] = useState(false);
@@ -146,10 +149,11 @@ export function Bookmarks({ store, place, active, mobile, remotes, jump, focusLi
               <button title="Save name" disabled={busy || !editing.name.trim()}><Check /></button>
               <button type="button" title="Cancel rename" onClick={() => { edit(undefined); search.current?.focus(); }}><X /></button>
             </form> : <>
-              <button className="jump" title={path} disabled={missing} onClick={e => visit(item, e.shiftKey)}>
-                <span>{item.name}</span>
-                <small>{missing && "Unavailable · "}{path}</small>
-              </button>
+              <TooltipTrigger className="jump" controller={tooltip.controller} payload={`${item.name}\n${path}`}
+                disabled={missing} onClick={e => visit(item, e.shiftKey)}>
+                <span data-truncate>{item.name}</span>
+                <small data-truncate>{missing && "Unavailable · "}{path}</small>
+              </TooltipTrigger>
               {!mobile && <button title="Open in opposite pane (Shift+Enter)" disabled={missing}
                 onClick={() => visit(item, true)}><ArrowLeftRight /></button>}
               <button title={item.pinned ? "Unpin" : "Pin"} disabled={busy || missing}
@@ -162,6 +166,7 @@ export function Bookmarks({ store, place, active, mobile, remotes, jump, focusLi
           </div>;
         })}
       </div>
+      {tooltip.content}
       {!mobile && <footer>Enter · here / Shift+Enter · opposite</footer>}
     </div>}
   </div>;
