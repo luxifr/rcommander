@@ -306,6 +306,69 @@ test("long paths truncate inside the transfer monitor and wrap in history", asyn
   expect(await full.evaluate(el => el.scrollWidth <= el.clientWidth)).toBe(true);
 });
 
+test("parallel file bars align with the total and expose independent progress and relative paths", async ({ page }) => {
+  const source = { remote: "Workspace", path: "backups/" + "project-".repeat(18), dir: true };
+  const transferring = [
+    { name: "video/part.bin", size: 300, bytes: 225 },
+    { name: "audio/part.bin", size: 100, bytes: 25 },
+  ];
+  const stats = { bytes: 250, totalBytes: 500, transfers: 0, totalTransfers: 3, speed: 10, eta: 25, transferring };
+  const job = { id: "batch", source, state: "running", action: "copy", created: Date.now(), stats, errors: [] };
+  await page.route("**/api/jobs", route => route.fulfill({ json: [job] }));
+  await page.goto("/");
+  const monitor = page.locator(".monitor");
+  const total = monitor.getByRole("progressbar", { name: "Transfer progress" });
+  const audio = monitor.getByRole("progressbar", { name: "audio/part.bin" });
+  const video = monitor.getByRole("progressbar", { name: "video/part.bin" });
+  const tip = page.locator('[role="tooltip"][data-open]');
+  await expect(total).toHaveAttribute("aria-valuenow", "50");
+  await expect(audio).toHaveAttribute("aria-valuenow", "25");
+  await expect(video).toHaveAttribute("aria-valuenow", "75");
+  await expect(monitor).toContainText("0/3 files · 2 active");
+  for (const width of [1395, 360]) {
+    await page.setViewportSize({ width, height: 740 });
+    const [overall, small, large] = await monitor.locator(".eu-prog-track").evaluateAll(tracks =>
+      tracks.map(el => el.getBoundingClientRect().toJSON()));
+    expect(small.top).toBeGreaterThan(overall.bottom);
+    expect(small.top).toBe(large.top);
+    expect(small.left).toBeCloseTo(overall.left);
+    expect(large.right).toBeCloseTo(overall.right);
+    expect(large.width / small.width).toBeCloseTo(3);
+    await audio.hover();
+    await expect(tip).toContainText("audio/part.bin");
+    await video.hover();
+    await expect(tip).toContainText("video/part.bin");
+    await expect(tip).not.toContainText(source.path);
+    await page.mouse.move(0, 0);
+    await expect(tip).toHaveCount(0);
+  }
+  await page.getByText("2 active", { exact: false }).click();
+  const history = page.getByRole("dialog");
+  await expect(history.getByRole("progressbar")).toHaveCount(3);
+  transferring.pop();
+  await expect(history.getByRole("progressbar")).toHaveCount(2);
+  transferring.pop();
+  await expect(history.getByRole("progressbar")).toHaveCount(1);
+});
+
+test("a full row of active transfers fits on mobile even with unknown and tiny sizes", async ({ page }) => {
+  await page.setViewportSize({ width: 360, height: 740 });
+  const transferring = Array.from({ length: 64 }, (_, i) => ({
+    name: `file-${i}`, size: i === 0 ? -1 : i === 1 ? 1e10 : 1, bytes: 0,
+  }));
+  const job = { id: "full", state: "running", action: "copy", created: Date.now(), errors: [],
+    source: { remote: "Workspace", path: "folder", dir: true },
+    stats: { bytes: 0, totalBytes: 1e10, transfers: 0, totalTransfers: 64, speed: 0, eta: null, transferring } };
+  await page.route("**/api/jobs", route => route.fulfill({ json: [job] }));
+  await page.goto("/");
+  const row = page.locator(".monitor .file-progress");
+  await expect(row.getByRole("progressbar")).toHaveCount(64);
+  const unknown = row.getByRole("progressbar", { name: "file-0", exact: true });
+  await expect(unknown).not.toHaveAttribute("aria-valuenow");
+  expect(await row.evaluate(el => el.scrollWidth <= el.clientWidth)).toBe(true);
+  expect(await row.getByRole("progressbar").evaluateAll(bars => bars.every(bar => bar.clientWidth > 0))).toBe(true);
+});
+
 test("transfer ETA includes each relevant unit and omits unknown estimates", async ({ page }) => {
   const estimates = [59, 60, 2972, 3600, 3661, 86400, 183845, null];
   const jobs = estimates.map((eta, i) => ({

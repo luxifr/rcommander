@@ -4,7 +4,7 @@ import { request } from "node:http";
 import { tmpdir } from "node:os";
 import { join as diskPath } from "node:path";
 import { setTimeout as wait } from "node:timers/promises";
-import { address, join, type Entry, type Job, type Place, type Stats } from "./model.ts";
+import { address, basename, join, type Entry, type Job, type Place, type Stats } from "./model.ts";
 
 let socketPath: string;
 
@@ -104,7 +104,15 @@ export async function execute(job: Job) {
   });
   for (let poll = 0; ; poll++) {
     const status = await rc<Status>("job/status", { jobid });
-    job.stats = await rc<Stats>("core/stats", { group: job.id, short: true });
+    const { checking, transferring, ...stats } = await rc<Stats & { checking?: string[] }>(
+      "core/stats", { group: job.id, short: status.finished },
+    );
+    job.stats = stats;
+    if (transferring?.length) {
+      job.stats.transferring = transferring.map(({ name, size, bytes }) => ({
+        name: source.dir ? name : basename(source), size, bytes,
+      }));
+    }
     if (status.finished) {
       if (!status.success || job.stats.errors) {
         const { transferred } = await rc<{ transferred: { name: string; error: string }[] }>(
