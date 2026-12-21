@@ -1,8 +1,8 @@
 import express, { type ErrorRequestHandler } from "express";
 import { z } from "zod";
-import { config, saveConfig } from "./config.ts";
+import { bookmarks, changeBookmark, config, saveConfig } from "./config.ts";
 import { acknowledge, Conflict, enqueue, jobs, plan, recover } from "./jobs.ts";
-import { filename, location, source, transfer, type Place } from "./model.ts";
+import { bookmark, filename, location, source, transfer, type Place } from "./model.ts";
 import { list, remotes, rc, params, startDaemon } from "./rclone.ts";
 
 const app = express();
@@ -26,6 +26,12 @@ async function verify(...places: Place[]) {
 app.get("/api/config", (_, res) => res.json(config));
 app.put("/api/config", (req, res) => res.json(saveConfig(req.body)));
 app.get("/api/remotes", async (_, res) => res.json(await remotes()));
+app.get("/api/bookmarks", (_, res) => res.json(bookmarks));
+app.post("/api/bookmarks", async (req, res) => {
+  const change = z.object({ action: z.enum(["save", "remove"]), item: bookmark }).parse(req.body);
+  if (change.action === "save") await verify(change.item);
+  res.json(changeBookmark(change));
+});
 app.post("/api/list", async (req, res) => {
   const place = location.parse(req.body);
   await verify(place);

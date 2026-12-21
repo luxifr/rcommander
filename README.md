@@ -61,6 +61,17 @@ No raw RC listener or arbitrary command endpoint is published.
   folders and remotes. Choose the target in either tab and tap **Copy here**
   or **Move here**. Delete acts on the basket. Open the basket to remove
   individual sources or rename a single item. The basket lasts until reload.
+- **Bookmarks:** click the star beside a pane's path to save that folder or
+  remote root. Click the filled star to remove it. The bookmark button shows
+  the shared count and opens a list with search, pin, rename and remove actions.
+  Search matches labels and full paths. Use Up/Down and Enter to open here,
+  or Shift+Enter (the two-arrow button) to open opposite without disturbing
+  the source pane. On mobile, pick a bookmark to browse there with your basket
+  intact. Opening a bookmark never starts a transfer.
+- Bookmarks are shared across clients in `bookmarks.yaml` under `RCMD_DATA`.
+  Reload to see changes from another client. Names are labels, not remote
+  renames. Removing a bookmark never deletes the folder. Unavailable remotes
+  remain listed so you can remove their bookmarks.
 - **Transfers** opens the journal. Each selected source is queued separately.
   One job runs at a time; rclone transfers files inside a folder in parallel.
   You can close the browser. Failed jobs stay flagged until acknowledged
@@ -78,6 +89,7 @@ No raw RC listener or arbitrary command endpoint is published.
 | Keys | Action |
 | --- | --- |
 | Tab / Ctrl+U | Switch / swap panes |
+| `Ctrl+\` | Open or close the active pane's bookmarks |
 | Arrows, Home, End, PgUp, PgDn | Navigate |
 | Enter / Backspace | Open / parent |
 | Space / Insert | Mark / mark and advance |

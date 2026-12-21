@@ -95,10 +95,30 @@ main { flex: 1; min-height: 0; display: grid; grid-template-columns: repeat(2, m
 option { background: var(--eu-bg); color: var(--eu-ink); }
 .remote button { width: 43px; height: 100%; border-left: 1px solid color-mix(in srgb, currentColor 30%, transparent); }
 .remote svg, .top svg { font-size: 17px; }
-.path { height: 36px; flex: none; color: var(--eu-ink); }
+.path { position: relative; height: 36px; flex: none; color: var(--eu-ink); }
 .path button { height: 100%; color: var(--hot); padding: 0 9px; white-space: nowrap; }
 .crumbs { flex: 1; overflow-x: auto; height: 100%; scrollbar-width: none; }
 .crumbs button { padding: 0 4px; color: var(--eu-ink); }
+.bookmarks { display: flex; height: 100%; }
+.bookmarks > button { padding: 0 7px; gap: 3px; }
+.path .bookmarks > button[aria-expanded=true] { background: var(--hot); color: var(--eu-accent-ink); }
+.hotlist {
+  position: absolute; z-index: 2; right: 0; top: 100%;
+  width: min(100%, 440px); max-height: min(48dvh, 420px);
+  display: flex; flex-direction: column;
+  background: var(--eu-surface); border: 1px solid var(--hot); box-shadow: var(--eu-glow);
+}
+.hotlist .find, .favorites > div, .favorites form { display: flex; align-items: stretch; border-bottom: 1px solid var(--dim); }
+.hotlist .find, .favorites form { background: var(--soft); width: 100%; }
+.hotlist input { flex: 1; padding: 9px; outline-offset: -2px; }
+.hotlist button { height: auto; min-width: 34px; padding: 5px 8px; }
+.favorites { overflow: auto; }
+.favorites .highlight { background: var(--soft); box-shadow: inset 3px 0 var(--eu-mint); }
+.favorites .jump { flex: 1; flex-direction: column; align-items: start; gap: 2px; padding: 7px 10px; }
+.jump span, .jump small { max-width: 100%; text-overflow: ellipsis; overflow: hidden; }
+.jump small, .hotlist footer { color: var(--eu-muted); font-size: .88em; }
+.hotlist p, .hotlist footer, .hotlist .problem { margin: 0; padding: 10px; white-space: normal; overflow-wrap: anywhere; }
+.hotlist footer { border-top: 1px solid var(--line); }
 .filter { width: 29%; max-width: 200px; gap: 7px; color: var(--eu-muted); padding-left: 10px; border-left: 1px solid var(--dim); height: 100%; }
 .filter input { width: 100%; padding: 3px; color: var(--eu-ink); }
 .filter input::placeholder { color: var(--eu-muted); }
@@ -226,6 +246,8 @@ input[type=checkbox] { width: 17px; height: 17px; cursor: pointer; }
   .keys kbd { margin: 0; padding: 1px 3px; }
 }
 @media (max-width: 800px), (pointer: coarse) {
+  .bookmarks button { min-width: 44px; min-height: 44px; }
+  .hotlist { max-height: 44dvh; }
   .console.console { --row: 48px; }
   .remote, .path, .remote button, .keys button, .top button, dialog .eu-btn, .basket-line button { min-height: 44px; }
   .box { width: 20px; height: 20px; }

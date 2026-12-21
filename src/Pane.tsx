@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState, type DragEvent } from "react";
+import { useEffect, useMemo, useRef, useState, type DragEvent, type ReactNode } from "react";
 import {
   ArrowDown, ArrowUp, ArrowUpLeft, Check, ChevronRight, ChevronsUp,
   File, FileArchive, FileCode2, FileImage, FileMusic, FileText, Film, Folder,
@@ -87,6 +87,7 @@ function FileIcon({ item }: { item: Entry }) {
 }
 
 interface PaneProps {
+  children: ReactNode;
   pane: ReturnType<typeof usePane>;
   label: string;
   active: boolean;
@@ -100,7 +101,7 @@ interface PaneProps {
   drag: (items: Source[]) => void;
 }
 
-export function Pane({ pane: p, label, active, activate, remotes, mobile, basket, toggleBasket, open, drag, drop }: PaneProps) {
+export function Pane({ pane: p, label, active, activate, remotes, mobile, basket, toggleBasket, open, drag, drop, children }: PaneProps) {
   const [over, setOver] = useState(false);
   const parts = p.place.path.split("/").filter(Boolean);
   const folders = p.rows.filter(f => f.dir).length;
@@ -130,6 +131,7 @@ export function Pane({ pane: p, label, active, activate, remotes, mobile, basket
       <div className="crumbs" ref={node => { if (node) node.scrollLeft = node.scrollWidth; }}>
         {parts.map((part, i) => <button key={i} onClick={() => p.go(parts.slice(0, i + 1).join("/"))}>{part} /</button>)}
       </div>
+      {children}
       <label className="filter"><Search /><input placeholder="Filter" aria-label={`Filter ${label}`} ref={p.search} value={p.filter}
         onChange={e => { p.filterBy(e.target.value); p.point(0); }}
         onKeyDown={e => {

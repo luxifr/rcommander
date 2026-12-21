@@ -2,11 +2,24 @@ import { existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from "
 import { join } from "node:path";
 import { parse, stringify } from "yaml";
 import { z } from "zod";
-import { defaults, envName, keys, settings, type Config, type Key } from "./model.ts";
+import { address, bookmark, defaults, envName, keys, settings, type BookmarkChange, type Config, type Key } from "./model.ts";
 
 export const data = process.env.RCMD_DATA || ".data";
 mkdirSync(data, { recursive: true, mode: 0o700 });
 const path = join(data, "settings.yaml");
+const bookmarksPath = join(data, "bookmarks.yaml");
+
+export let bookmarks = existsSync(bookmarksPath)
+  ? z.array(bookmark).parse(parse(readFileSync(bookmarksPath, "utf8")) ?? [])
+  : [];
+
+export function changeBookmark({ action, item }: BookmarkChange) {
+  const next = bookmarks.filter(b => address(b) !== address(item));
+  if (action === "save") next.push(item);
+  atomicWrite(bookmarksPath, stringify(next));
+  bookmarks = next;
+  return bookmarks;
+}
 
 export function atomicWrite(file: string, content: string) {
   writeFileSync(`${file}.tmp`, content, { mode: 0o600, flush: true });

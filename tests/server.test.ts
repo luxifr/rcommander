@@ -55,6 +55,12 @@ test("private RC: settings, browsing, transfers, persistent failure and retry", 
   await api("config", { file: config.file, overrides: ["theme"] }, "PUT");
   const file = { remote: "from", path: "two words.txt", dir: false };
   const destination = { remote: "to", path: "" };
+  const mark = { ...destination, name: "Archive", pinned: false };
+  const renamed = { ...mark, name: "Backup", pinned: true };
+  await api("bookmarks", { action: "save", item: mark });
+  assert.deepEqual(await api("bookmarks", { action: "save", item: renamed }), [renamed]);
+  await assert.rejects(api("bookmarks", { action: "save", item: { ...mark, path: "../bad" } }));
+  await assert.rejects(api("bookmarks", { action: "save", item: { ...mark, remote: "missing" } }));
   writeFileSync(join(root, "from", file.path), "original");
   assert.equal(await api("view", file), "original");
   await assert.rejects(api("delete", [{ ...file, path: "" }]));
@@ -81,6 +87,8 @@ test("private RC: settings, browsing, transfers, persistent failure and retry", 
   await stop();
   await start();
   assert.equal((await api("config")).values.theme, "modern");
+  assert.deepEqual(await api("bookmarks"), [renamed]);
+  assert.deepEqual(await api("bookmarks", { action: "remove", item: renamed }), []);
   assert.equal((await api("jobs"))[0].state, "failed");
   rmSync(join(root, "to/folder/conflict"));
   const [retry] = await api(`jobs/${id}/retry`, {});
