@@ -110,6 +110,11 @@ No raw RC listener or arbitrary command endpoint is published.
   progress. The detailed list is live only and isn't saved in the journal.
   When available, the ETA shows remaining time in days, hours, minutes
   and seconds, omitting leading zero units.
+  **Stop** ends a running or queued job after confirmation. Finished files
+  stay where they are, partial ones are left to rclone to clean up, and the
+  remaining queue continues. Stopped jobs can be retried from the history.
+  If contact with rclone is lost mid-job, the monitor says so and keeps
+  checking. The next job waits until the outcome is known.
   You can close the browser. Failed jobs stay flagged until acknowledged
   or retried, unless you clear history. Expand the error report for file names and rclone diagnostics.
   Retry submits that source with current settings, not the entire selection.
@@ -122,6 +127,7 @@ No raw RC listener or arbitrary command endpoint is published.
 - The server atomically replaces `jobs.json` when jobs change state. History
   is retained without automatic pruning. Restarting resumes queued jobs and
   flags an in-flight job as interrupted rather than blindly replaying it.
+  If the journal can't be written, queued jobs fail without starting.
   Only jobs submitted through this app appear. The journal contains paths
   and error messages; keep it private.
 
@@ -184,7 +190,8 @@ are deployment settings, not editable by web clients.
 ## Checks
 
 - `npm run build` type-checks and builds the UI and API.
-- `npm test` exercises the API with temporary local alias remotes on port 18789.
+- `npm test` exercises the API with temporary local alias remotes on ports 18789–18793,
+  including stopping, lost contact with rclone and an unwritable journal.
 - `npx playwright install chromium` then `npm run test:ui` checks browser
   interactions with intercepted API fixtures. Set `CHROMIUM_PATH` to use an
   existing browser instead.

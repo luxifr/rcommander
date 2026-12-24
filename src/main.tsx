@@ -20,7 +20,7 @@ type Modal =
   | { title: "View"; item: Source }
   | { title: "Mkdir" | "Rename"; place: Place; item?: Source }
   | { title: "Copy" | "Move" | "Delete"; sources: Source[]; destination?: Place; basket: boolean }
-  | { title: "Retry"; job: Job };
+  | { title: "Retry" | "Stop"; job: Job };
 
 function Dialog({ title, close, children, error }: {
   title: string; close: () => void; children: ReactNode; error: string;
@@ -209,7 +209,7 @@ function Commander({ initial, remotes }: { initial: Config; remotes: string[] })
             }} />
         </Pane>)}
       </main>}
-    <Monitor feed={feed} expand={() => invoke("History")} />
+    <Monitor feed={feed} expand={() => invoke("History")} stop={job => show({ title: "Stop", job })} />
     <nav className="keys">
       {keys.map((action, i) => (!mobile || ["Basket", "Copy", "Move", "Mkdir", "Delete"].includes(action)) &&
         <button key={action} disabled={disabled(action)} onClick={() => invoke(action)}>
@@ -227,6 +227,7 @@ function Commander({ initial, remotes }: { initial: Config; remotes: string[] })
       {modal.title === "Settings" && <SettingsForm config={config} remotes={remotes} busy={busy}
         save={next => submit(async () => setConfig(await api<Config>("config", next, "PUT")))} />}
       {modal.title === "History" && <History feed={feed} retry={job => show({ title: "Retry", job })}
+        stop={job => show({ title: "Stop", job })}
         clear={jobs => show({ title: "Clear history", jobs })}
         ack={job => submit(() => api(`jobs/${job.id}/ack`, {}), true)} />}
       {modal.title === "Clear history" && <>
@@ -298,6 +299,16 @@ function Commander({ initial, remotes }: { initial: Config; remotes: string[] })
               if (modal.basket) setBasket([]);
               current.mark([]);
             })}>Confirm {modal.title}</button>
+        </div>
+      </>}
+      {modal.title === "Stop" && <>
+        <h3>{modal.job.action} · {address(modal.job.source)}</h3>
+        {modal.job.target && <p>To {address(modal.job.target)}</p>}
+        <p>Changes already made are kept, including finished files. You can retry from the history. Other queued jobs continue.</p>
+        <div className="actions">
+          <button className="eu-btn" disabled={busy} onClick={() => show()}>Keep going</button>
+          <button className="eu-btn" data-variant="emergency" disabled={busy} onClick={() =>
+            submit(() => api(`jobs/${modal.job.id}/stop`, {}))}>Confirm stop</button>
         </div>
       </>}
       {modal.title === "Retry" && <>

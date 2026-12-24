@@ -190,6 +190,9 @@ option { background: var(--eu-bg); color: var(--eu-ink); }
   .file-progress .eu-prog-track { border: 0; }
 }
 .file-progress button:is(:hover, :focus-visible) .eu-prog-track { outline: 1px solid var(--eu-ink); outline-offset: -1px; }
+.job-head { display: flex; align-items: center; gap: 12px; min-width: 0; }
+.job-head .job-info { flex: 1; min-width: 0; }
+.job-head .eu-btn { flex: none; }
 .job-info { gap: 12px; }
 .monitor .job-info span {
   flex: 1;

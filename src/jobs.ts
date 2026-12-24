@@ -38,29 +38,66 @@ export function plan({ sources, destination, action }: Transfer): Request[] {
   });
 }
 
-let busy = false;
+// Keeps working from memory while the disk is unavailable. A restart before
+// the retry succeeds flags the job as interrupted rather than replaying it.
+function saveSoon() {
+  try {
+    save();
+  } catch (err) {
+    console.error(`Journal write failed, retrying: ${err}`);
+    setTimeout(saveSoon, 5000).unref();
+  }
+}
+
+let running: AbortController | undefined;
 async function drain() {
-  if (busy) return;
-  busy = true;
+  if (running) return;
   // Clearing history can replace the journal while execute() is pending.
   while (true) {
     const job = jobs.find(j => j.state === "queued");
     if (!job) break;
+    running = new AbortController();
     job.state = "running";
-    save();
     try {
-      await execute(job);
+      try {
+        save();
+      } catch (err) {
+        throw new Error(`Not started, could not write the journal: ${err}`);
+      }
+      await execute(job, running.signal);
       job.state = "done";
     } catch (err) {
-      job.state = "failed";
-      job.errors.push(String(err));
+      if (running.signal.aborted) job.state = "stopped";
+      else {
+        job.state = "failed";
+        job.errors.push(String(err));
+      }
     }
+    delete job.stopping;
     delete job.stats?.files;
     delete job.stats?.transferring;
+    delete job.stats?.progressError;
     job.finished = Date.now();
-    save();
+    saveSoon();
   }
-  busy = false;
+  running = undefined;
+}
+
+export function stop(job: Job) {
+  if (job.state === "running") {
+    job.stopping = true;
+    running?.abort();
+  } else if (job.state === "queued") {
+    job.state = "stopped";
+    job.finished = Date.now();
+    try {
+      save();
+    } catch (err) {
+      job.state = "queued";
+      delete job.finished;
+      throw err;
+    }
+  } else throw new Conflict("Job already finished");
 }
 
 export function enqueue(requests: Request[], previous?: Job) {
@@ -100,7 +137,8 @@ export function recover() {
       job.state = "failed";
       job.finished = Date.now();
       job.errors.push("Server interrupted. Check destination before retrying.");
-      save();
+      delete job.stopping;
+      saveSoon();
     }
   }
   void drain();

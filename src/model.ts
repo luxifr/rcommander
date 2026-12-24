@@ -74,7 +74,8 @@ export interface Job {
   action: "copy" | "move" | "delete" | "rename";
   source: Source;
   target?: Place;
-  state: "queued" | "running" | "done" | "failed";
+  state: "queued" | "running" | "done" | "failed" | "stopped";
+  stopping?: boolean;
   created: number;
   finished?: number;
   stats?: Stats;

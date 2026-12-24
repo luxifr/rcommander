@@ -2,7 +2,7 @@ import { join } from "node:path";
 import express, { type ErrorRequestHandler } from "express";
 import { z } from "zod";
 import { bookmarks, changeBookmark, config, saveConfig } from "./config.ts";
-import { acknowledge, clearHistory, Conflict, enqueue, jobs, plan, recover } from "./jobs.ts";
+import { acknowledge, clearHistory, Conflict, enqueue, jobs, plan, recover, stop } from "./jobs.ts";
 import { bookmark, filename, location, source, transfer, type Place } from "./model.ts";
 import { list, remotes, rc, params, startDaemon } from "./rclone.ts";
 
@@ -91,13 +91,20 @@ app.get("/api/jobs/:id", (req, res) => {
 });
 app.post("/api/jobs/:id/:action", async (req, res) => {
   const job = jobs.find(j => j.id === req.params.id);
-  if (!job || job.state !== "failed") throw new Conflict("Failed job not found");
+  if (!job) throw new Conflict("Job not found");
+  if (req.params.action === "stop") {
+    stop(job);
+    res.json(true);
+    return;
+  }
   if (req.params.action === "ack") {
+    if (job.state !== "failed") throw new Conflict("Only failed jobs can be acknowledged");
     acknowledge(job);
     res.json(true);
     return;
   }
   if (req.params.action !== "retry") throw new Conflict("Invalid action");
+  if (job.state !== "failed" && job.state !== "stopped") throw new Conflict("Only failed or stopped jobs can be retried");
   const { source, target, action, id } = job;
   await verify(source, ...(target ? [target] : []));
   if (jobs.some(j => j.retryOf === id)) throw new Conflict("Already retried. See latest attempt.");

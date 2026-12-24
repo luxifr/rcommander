@@ -440,3 +440,34 @@ test("running progress and unreviewed failure remain visible together", async ({
   await page.getByText("Confirm retry").click();
   expect((await request).method()).toBe("POST");
 });
+
+test("stop asks for confirmation from the monitor and stopped jobs offer retry", async ({ page }) => {
+  const job = { id: "now", state: "running", action: "copy", created: Date.now(), errors: [],
+    source: { remote: "Workspace", path: "one.txt", dir: false }, target: { remote: "Archive", path: "one.txt" } };
+  let current: object = job;
+  let stops = 0;
+  await page.route("**/api/jobs", route => route.fulfill({ json: [current] }));
+  await page.route("**/api/jobs/now/stop", route => {
+    stops++;
+    current = { ...job, stopping: true };
+    return route.fulfill({ json: true });
+  });
+  await page.goto("/");
+  const stop = page.locator(".monitor").getByRole("button", { name: /^Stop COPY/ });
+  await stop.click();
+  await expect(page.getByRole("dialog", { name: "Stop" })).toBeVisible();
+  await page.getByRole("button", { name: "Keep going" }).click();
+  expect(stops).toBe(0);
+  await stop.click();
+  await page.getByRole("button", { name: "Confirm stop" }).click();
+  await expect(page.locator(".monitor .job")).toContainText("stopping");
+  await expect(stop).toBeDisabled();
+  expect(stops).toBe(1);
+  current = { ...job, state: "stopped", finished: Date.now() };
+  await expect(page.locator(".monitor .job")).toContainText("stopped");
+  await expect(stop).toHaveCount(0);
+  await expect(page.locator(".monitor")).toContainText("0 failed");
+  await page.getByText("History (1)").click();
+  await expect(page.getByRole("button", { name: "Retry" })).toBeVisible();
+  await expect(page.getByText("Acknowledge")).toHaveCount(0);
+});
