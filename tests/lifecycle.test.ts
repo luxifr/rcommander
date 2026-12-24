@@ -1,91 +1,25 @@
-import { test, type TestContext } from "node:test";
+import { test } from "node:test";
 import assert from "node:assert/strict";
-import { execFileSync, spawn } from "node:child_process";
-import { once } from "node:events";
-import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, utimesSync, writeFileSync } from "node:fs";
-import { delimiter, join } from "node:path";
-import { tmpdir } from "node:os";
+import { existsSync, mkdirSync, readFileSync, rmSync, utimesSync, writeFileSync } from "node:fs";
+import { join } from "node:path";
 import { setTimeout as wait } from "node:timers/promises";
 import { type Job } from "../src/model.ts";
+import { finished, setup } from "./harness.ts";
 
 const size = 3 * 1024 ** 2;
 
-// Stands in for rclone on PATH and forwards to the real one. While the file
-// "fault" exists, connections for the endpoint it names are dropped, after
-// rclone has handled them.
-const proxy = (rclone: string, root: string) => `#!${process.execPath}
-const http = require("node:http"), fs = require("node:fs"), { spawn } = require("node:child_process");
-const args = process.argv.slice(2), i = args.indexOf("--rc-addr") + 1;
-const front = args[i], socketPath = args[i] = front + ".real";
-const child = spawn(${JSON.stringify(rclone)}, args, { stdio: "inherit" });
-process.on("SIGTERM", () => { child.kill(); fs.rmSync(socketPath, { force: true }); process.exit(); });
-const fault = ${JSON.stringify(join(root, "fault"))}, log = ${JSON.stringify(join(root, "dropped"))};
-const timer = setInterval(() => {
-  if (!fs.existsSync(socketPath)) return;
-  clearInterval(timer);
-  http.createServer((req, res) => {
-    req.pipe(http.request({ socketPath, path: req.url, method: req.method, headers: req.headers }, up => {
-      if (fs.existsSync(fault) && req.url === "/" + fs.readFileSync(fault, "utf8")) {
-        fs.appendFileSync(log, req.url + "\\n");
-        up.resume();
-        return req.socket.destroy();
-      }
-      res.writeHead(up.statusCode, up.headers);
-      up.pipe(res);
-    }));
-  }).listen(front);
-}, 20);
-`;
-
-async function setup(t: TestContext, port: number) {
-  const root = mkdtempSync(join(tmpdir(), "rc-life-"));
-  t.after(() => rmSync(root, { recursive: true }));
-  for (const dir of ["bin", "data", "from", "to"]) mkdirSync(join(root, dir));
-  const rclone = execFileSync("sh", ["-c", "command -v rclone"], { encoding: "utf8" }).trim();
-  writeFileSync(join(root, "bin/rclone"), proxy(rclone, root));
-  chmodSync(join(root, "bin/rclone"), 0o755);
-  writeFileSync(join(root, "rclone.conf"), ["from", "to"].map(name =>
-    `[${name}]\ntype = alias\nremote = ${join(root, name)}\n`).join("\n"));
-  const server = spawn(process.execPath, ["--import", "tsx", "src/server.ts"], {
-    env: {
-      PATH: `${join(root, "bin")}${delimiter}${process.env.PATH}`, HOME: root, PORT: String(port), HOST: "127.0.0.1",
-      RCMD_DATA: join(root, "data"), RCLONE_CONFIG: join(root, "rclone.conf"), RCLONE_BWLIMIT_FILE: "1M",
-    },
-    stdio: ["ignore", "pipe", "ignore"],
+type Api = Awaited<ReturnType<typeof setup>>["api"];
+const copier = (root: string, api: Api) => (...names: string[]): Promise<string[]> => {
+  for (const name of names) writeFileSync(join(root, "from", name), Buffer.alloc(size));
+  return api("transfer", {
+    action: "copy", destination: { remote: "to", path: "" },
+    sources: names.map(path => ({ remote: "from", path, dir: false })),
   });
-  t.after(async () => { if (server.exitCode === null && server.kill()) await once(server, "exit"); });
-  await Promise.race([once(server.stdout, "data"), once(server, "exit").then(() => {
-    throw new Error("API exited before ready");
-  })]);
-  async function api(path: string, body?: unknown) {
-    const res = await fetch(`http://127.0.0.1:${port}/api/${path}`, {
-      method: body ? "POST" : "GET", body: JSON.stringify(body), headers: { "Content-Type": "application/json" },
-    });
-    const payload = await res.json();
-    if (!res.ok) throw new Error(payload.error);
-    return payload;
-  }
-  async function until(id: string, ready: (job: Job) => unknown): Promise<Job> {
-    for (let n = 0; n < 150; n++) {
-      const job = await api(`jobs/${id}`);
-      if (ready(job)) return job;
-      await wait(100);
-    }
-    throw new Error(`Timeout: ${JSON.stringify(await api(`jobs/${id}`))}`);
-  }
-  const copy = (...names: string[]): Promise<string[]> => {
-    for (const name of names) writeFileSync(join(root, "from", name), Buffer.alloc(size));
-    return api("transfer", {
-      action: "copy", destination: { remote: "to", path: "" },
-      sources: names.map(path => ({ remote: "from", path, dir: false })),
-    });
-  };
-  const finished = (job: Job) => job.finished;
-  return { root, api, until, copy, finished };
-}
+};
 
 test("stopping ends running and queued jobs, lets the rest continue and allows retry", async t => {
-  const { root, api, until, copy, finished } = await setup(t, 18790);
+  const { root, api, until } = await setup(t);
+  const copy = copier(root, api);
   const [first, second, third] = await copy("a", "b", "c");
   await until(first, job => job.stats?.bytes);
   await api(`jobs/${second}/stop`, {});
@@ -107,7 +41,8 @@ test("stopping ends running and queued jobs, lets the rest continue and allows r
 });
 
 test("stopping everything never starts a queued job", async t => {
-  const { root, api, until, copy, finished } = await setup(t, 18794);
+  const { root, api, until } = await setup(t);
+  const copy = copier(root, api);
   const ids = await copy("a", "b", "c");
   await until(ids[0], job => job.stats?.bytes);
   const { revision } = await api("status");
@@ -129,7 +64,7 @@ test("stopping everything never starts a queued job", async t => {
 });
 
 test("bulk acknowledge clears flags for the selected failures only", async t => {
-  const { api, until, finished } = await setup(t, 18795);
+  const { api, until } = await setup(t);
   const ids: string[] = await api("delete", ["x", "y", "z"].map(path => ({ remote: "from", path, dir: false })));
   for (const id of ids) assert.equal((await until(id, finished)).state, "failed");
   await api("jobs/ack", { ids: ids.slice(0, 2) });
@@ -138,7 +73,8 @@ test("bulk acknowledge clears flags for the selected failures only", async t => 
 });
 
 test("losing contact with rclone neither fails a live transfer nor starts the next one", async t => {
-  const { root, until, copy, finished } = await setup(t, 18791);
+  const { api, root, until } = await setup(t, { faults: true });
+  const copy = copier(root, api);
   const [first, second] = await copy("a", "b");
   await until(first, job => job.stats?.bytes);
   writeFileSync(join(root, "fault"), "job/status");
@@ -153,7 +89,8 @@ test("losing contact with rclone neither fails a live transfer nor starts the ne
 });
 
 test("a transfer whose start reply is lost is stopped before it is reported failed", async t => {
-  const { root, until, copy, finished } = await setup(t, 18792);
+  const { api, root, until } = await setup(t, { faults: true });
+  const copy = copier(root, api);
   writeFileSync(join(root, "fault"), "operations/copyfile");
   const [id] = await copy("a");
   assert.equal((await until(id, finished)).state, "failed");
@@ -163,7 +100,8 @@ test("a transfer whose start reply is lost is stopped before it is reported fail
 });
 
 test("an unwritable journal keeps the server up and does not start unrecorded jobs", async t => {
-  const { root, api, until, copy, finished } = await setup(t, 18793);
+  const { root, api, until } = await setup(t);
+  const copy = copier(root, api);
   const [first, second] = await copy("a", "b");
   await until(first, job => job.stats?.bytes);
   const blocker = join(root, "data/jobs.json.tmp");
@@ -184,7 +122,7 @@ test("an unwritable journal keeps the server up and does not start unrecorded jo
 });
 
 test("preflight predicts what the transfer then does, including immutable timestamp conflicts", async t => {
-  const { root, api, until, finished } = await setup(t, 18796);
+  const { root, api, until } = await setup(t);
   const odd = "a [1] {x}*?.txt";
   const put = (path: string, content: string, seconds = 1e9) => {
     writeFileSync(join(root, path), content);
@@ -223,8 +161,7 @@ test("preflight predicts what the transfer then does, including immutable timest
   assert.equal((await until(single, finished)).state, "done");
 
   const { file: values } = await api("config");
-  await fetch("http://127.0.0.1:18796/api/config", { method: "PUT", headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ file: { ...values, overwrite: true }, overrides: [] }) });
+  await api("config", { file: { ...values, overwrite: true }, overrides: [] }, "PUT");
   const replacing = await api("preflight", { ...request, sources: request.sources.slice(0, 1) });
   assert.deepEqual([replacing.files, replacing.same, replacing.conflicts, replacing.examples], [1, 3, 1, ["set/differs"]]);
 });

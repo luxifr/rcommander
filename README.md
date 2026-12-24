@@ -202,8 +202,10 @@ GitHub Actions runs all of these on pull requests and pushes to `main`.
 
 - `sh scripts/check.sh` runs the build, API and browser checks below in one go.
 - `npm run build` type-checks and builds the UI and API.
-- `npm test` exercises the API with temporary local alias remotes on ports 18789–18796,
-  including stopping, lost contact with rclone and an unwritable journal.
+- `npm test` exercises the API against temporary local alias remotes, each
+  test with its own server on a free port. It includes stopping, lost contact
+  with rclone and an unwritable journal. Run one with
+  `npx tsx --test --test-name-pattern="bookmarks" tests/server.test.ts`.
 - `npx playwright install chromium` then `npm run test:ui` checks browser
   interactions with intercepted API fixtures. Set `CHROMIUM_PATH` to use an
   existing browser instead.
