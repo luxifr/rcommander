@@ -2,7 +2,7 @@ import { test, type TestContext } from "node:test";
 import assert from "node:assert/strict";
 import { execFileSync, spawn } from "node:child_process";
 import { once } from "node:events";
-import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, utimesSync, writeFileSync } from "node:fs";
 import { delimiter, join } from "node:path";
 import { tmpdir } from "node:os";
 import { setTimeout as wait } from "node:timers/promises";
@@ -181,4 +181,50 @@ test("an unwritable journal keeps the server up and does not start unrecorded jo
     await wait(100);
   }
   assert.fail("Journal was not rewritten after the disk recovered");
+});
+
+test("preflight predicts what the transfer then does, including immutable timestamp conflicts", async t => {
+  const { root, api, until, finished } = await setup(t, 18796);
+  const odd = "a [1] {x}*?.txt";
+  const put = (path: string, content: string, seconds = 1e9) => {
+    writeFileSync(join(root, path), content);
+    utimesSync(join(root, path), seconds, seconds);
+  };
+  for (const dir of ["from/set/sub", "to/set/sub"]) mkdirSync(join(root, dir), { recursive: true });
+  for (const side of ["from", "to"]) {
+    put(`${side}/set/same`, "same");
+    put(`${side}/${odd}`, "same");
+    put(`${side}/set/sub/touched`, "same", side === "from" ? 1e9 : 1.1e9);
+    put(`${side}/set/differs`, side);
+  }
+  put("from/set/sub/new", "12345");
+  put("from/loose", "123");
+  const file = (path: string) => ({ remote: "from", path, dir: false });
+  const request = { action: "copy", destination: { remote: "to", path: "" },
+    sources: [{ remote: "from", path: "set", dir: true }, file(odd), file("loose"), file("gone")] };
+  const report = await api("preflight", request);
+  assert.deepEqual({ ...report, examples: report.examples.sort() }, {
+    files: 2, bytes: 8, unknownSizes: 0, same: 2, conflicts: 2, missing: ["from:gone"], overwrite: false,
+    examples: ["set/differs", "set/sub/touched"],
+  });
+  assert.equal(existsSync(join(root, "to/loose")), false);
+  assert.equal(existsSync(join(root, "to/set/sub/new")), false);
+  await assert.rejects(api("preflight", { ...request, destination: { remote: "from", path: "" } }), /overlaps/);
+  const fresh = await api("preflight", { ...request, sources: [file("loose")], destination: { remote: "to", path: "not/yet" } });
+  assert.deepEqual([fresh.files, fresh.conflicts], [1, 0]);
+
+  const [folder, single] = await api("transfer", { ...request, sources: request.sources.slice(0, 2) });
+  const done = await until(folder, finished);
+  assert.equal(done.state, "failed");
+  assert.match(done.errors.join("\n"), /differs/);
+  assert.match(done.errors.join("\n"), /touched/);
+  assert.doesNotMatch(done.errors.join("\n"), /set\/same|: same/);
+  assert.equal(readFileSync(join(root, "to/set/sub/new"), "utf8"), "12345");
+  assert.equal((await until(single, finished)).state, "done");
+
+  const { file: values } = await api("config");
+  await fetch("http://127.0.0.1:18796/api/config", { method: "PUT", headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ file: { ...values, overwrite: true }, overrides: [] }) });
+  const replacing = await api("preflight", { ...request, sources: request.sources.slice(0, 1) });
+  assert.deepEqual([replacing.files, replacing.same, replacing.conflicts, replacing.examples], [1, 3, 1, ["set/differs"]]);
 });

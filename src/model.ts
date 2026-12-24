@@ -129,3 +129,14 @@ export function summarize(newestFirst: Job[], known?: { job: string; since: numb
     },
   };
 }
+
+export interface Preflight {
+  files: number;
+  bytes: number;
+  unknownSizes: number;
+  same: number;
+  conflicts: number;
+  examples: string[];
+  missing: string[];
+  overwrite: boolean;
+}

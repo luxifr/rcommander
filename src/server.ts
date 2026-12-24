@@ -4,6 +4,7 @@ import { z } from "zod";
 import { bookmarks, changeBookmark, config, saveConfig } from "./config.ts";
 import { acknowledge, clearHistory, Conflict, enqueue, jobs, plan, recover, retry, revision, stop } from "./jobs.ts";
 import { bookmark, brief, filename, isFlagged, location, source, summarize, transfer, type Job, type Place } from "./model.ts";
+import { preflight } from "./preflight.ts";
 import { list, remotes, rc, params, startDaemon } from "./rclone.ts";
 
 const app = express();
@@ -60,6 +61,19 @@ app.post("/api/transfer", async (req, res) => {
   const request = transfer.parse(req.body);
   await verify(request.destination, ...request.sources);
   res.status(202).json(enqueue(plan(request)));
+});
+app.post("/api/preflight", async (req, res) => {
+  const request = transfer.parse(req.body);
+  await verify(request.destination, ...request.sources);
+  plan(request);
+  // Closing the dialog drops the request, which also ends the remote scan.
+  const closed = new AbortController();
+  res.on("close", () => closed.abort());
+  try {
+    res.json(await preflight(request, closed.signal));
+  } catch (err) {
+    if (!closed.signal.aborted) throw err;
+  }
 });
 app.post("/api/rename", async (req, res) => {
   const { item, name } = z.object({ item: source, name: filename }).parse(req.body);

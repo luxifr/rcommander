@@ -232,6 +232,8 @@ h3 { color: var(--hot); font-size: 1.15em; }
 .actions { flex-wrap: wrap; gap: 10px; justify-content: flex-end; margin-top: 16px; }
 .history-tools { display: flex; align-items: center; justify-content: flex-end; flex-wrap: wrap; gap: 8px; }
 .history-tools .check { margin-right: auto; }
+.preflight { display: grid; gap: 6px; border: 1px solid var(--line); background: var(--soft); padding: 10px 12px; margin: 12px 0; overflow-wrap: anywhere; }
+.preflight pre { margin: 6px 0 0; max-height: 25dvh; overflow: auto; }
 .retry-line { display: flex; align-items: center; gap: 10px; min-height: 36px; padding: 8px 0; border-bottom: 1px solid var(--dim); }
 .retry-line input { flex: none; }
 .retry-line b { flex: none; width: 4.5em; text-transform: uppercase; font-weight: 400; }

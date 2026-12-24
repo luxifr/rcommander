@@ -9,7 +9,13 @@ import { address, basename, join, type Entry, type Job, type Place, type Stats, 
 let socketPath: string;
 
 // rclone answered with an error, as opposed to the request not getting through.
-class RcError extends Error {}
+export class RcError extends Error {
+  status?: number;
+  constructor(message: string, status?: number) {
+    super(message);
+    this.status = status;
+  }
+}
 
 export async function startDaemon() {
   const directory = mkdtempSync(diskPath(tmpdir(), "rcommander-"));
@@ -46,7 +52,7 @@ export function rc<T>(endpoint: string, body: object = {}, signal?: AbortSignal)
         try {
           const response = JSON.parse(text);
           if (res.statusCode === 200) resolve(response);
-          else reject(new RcError(response.error || `${endpoint}: HTTP ${res.statusCode}`));
+          else reject(new RcError(response.error || `${endpoint}: HTTP ${res.statusCode}`, res.statusCode));
         } catch (error) {
           reject(error);
         }

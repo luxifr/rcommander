@@ -36,6 +36,9 @@ test.beforeEach(async ({ page }) => {
         dir: name === "folder", size: 10, modified: "2026-01-01T12:00:00Z",
       })) });
     }
+    if (endpoint === "/api/preflight") return route.fulfill({ json: {
+      files: 1, bytes: 10, unknownSizes: 0, same: 0, conflicts: 0, examples: [], missing: [], overwrite: false,
+    } });
     if (endpoint === "/api/status") return route.fulfill({ json: { revision: 1, ...summarize([]) } });
     if (endpoint === "/api/jobs" || endpoint === "/api/transfer") return route.fulfill({ json: [] });
     return route.abort();
@@ -573,4 +576,32 @@ test("retry all offers a checklist and acknowledge all clears the flags", async 
   await expect(page.locator(".monitor")).toContainText("0 failed");
   expect(requests.ack).toEqual(["again", "broken"]);
   await expect(page.getByRole("button", { name: /^Acknowledge all/ })).toHaveCount(0);
+});
+
+test("the copy dialog reports size and conflicts without blocking confirmation", async ({ page }) => {
+  let release = () => {};
+  const held = new Promise<void>(resolve => { release = resolve; });
+  await page.route("**/api/preflight", async route => {
+    expect(route.request().postDataJSON()).toMatchObject({ action: "copy", destination: { remote: "Archive", path: "" } });
+    await held;
+    return route.fulfill({ json: { files: 1200, bytes: 3 * 1024 ** 3, unknownSizes: 0, same: 5, conflicts: 22,
+      examples: ["folder/clash.txt"], missing: [], overwrite: false } });
+  });
+  await page.goto("/");
+  await expect(page.getByLabel("Mark one.txt")).toBeVisible();
+  await page.keyboard.press("F5");
+  const dialog = page.getByRole("dialog");
+  await expect(dialog).toContainText("Checking both sides");
+  await expect(page.getByRole("button", { name: "Confirm Copy" })).toBeEnabled();
+  release();
+  await expect(dialog).toContainText("1,200 files to copy · 3.0 GiB");
+  await expect(dialog).toContainText("5 identical files already there");
+  await dialog.getByText("22 existing files will be kept and reported as failed").click();
+  await expect(dialog.getByText("folder/clash.txt")).toBeVisible();
+  await expect(dialog).toContainText("and 21 more");
+  await page.keyboard.press("Escape");
+  await page.route("**/api/preflight", route => route.fulfill({ status: 500, json: { error: "remote is down" } }));
+  await page.keyboard.press("F5");
+  await expect(dialog).toContainText("Could not check ahead: Error: remote is down");
+  await expect(page.getByRole("button", { name: "Confirm Copy" })).toBeEnabled();
 });

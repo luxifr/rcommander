@@ -2,9 +2,9 @@ import { useEffect, useRef, useState } from "react";
 import { type Job, type JobStatus, type TransferFile } from "./model";
 import { playSfx } from "./components/evangelion/sfx";
 
-export async function api<T>(path: string, body?: unknown, method = body === undefined ? "GET" : "POST"): Promise<T> {
+export async function api<T>(path: string, body?: unknown, method = body === undefined ? "GET" : "POST", signal?: AbortSignal): Promise<T> {
   const response = await fetch(`/api/${path}`, {
-    method, headers: { "Content-Type": "application/json" }, body: JSON.stringify(body),
+    method, headers: { "Content-Type": "application/json" }, body: JSON.stringify(body), signal,
   });
   if (!response.headers.get("content-type")?.includes("application/json")) {
     throw new Error(`API unavailable (${response.status})`);

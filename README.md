@@ -74,6 +74,11 @@ No raw RC listener or arbitrary command endpoint is published.
   are marked the cursor is the source. F5/F6 use the other open directory.
   Drag to the opposite pane to copy, or hold Shift to move. Confirm the paths
   before submitting. Folders retain their names; copying never mirrors deletions.
+- The copy and move dialogs check both sides first: how many files and bytes
+  will transfer, how many identical files are already there, and which
+  existing files would be replaced or, with overwrite off, fail. With
+  overwrite off, equal content with a different timestamp also fails, as in
+  rclone. You can confirm without waiting. It is a snapshot; files may still change.
 - Hover over a truncated filename, bookmark or transfer path to see the full
   text in an EVA tooltip. Labels that fit do not show a tooltip.
 - Scroll long folder paths horizontally with a swipe, trackpad or mouse
@@ -197,7 +202,7 @@ GitHub Actions runs all of these on pull requests and pushes to `main`.
 
 - `sh scripts/check.sh` runs the build, API and browser checks below in one go.
 - `npm run build` type-checks and builds the UI and API.
-- `npm test` exercises the API with temporary local alias remotes on ports 18789–18795,
+- `npm test` exercises the API with temporary local alias remotes on ports 18789–18796,
   including stopping, lost contact with rclone and an unwritable journal.
 - `npx playwright install chromium` then `npm run test:ui` checks browser
   interactions with intercepted API fixtures. Set `CHROMIUM_PATH` to use an

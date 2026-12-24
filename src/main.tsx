@@ -9,6 +9,7 @@ import { Pane, usePane } from "./Pane";
 import { Bookmarks, useBookmarks } from "./Bookmarks";
 import { readExplorer, useSaveExplorer } from "./explorerState";
 import { History, Monitor, RetryAll } from "./Monitor";
+import { PreflightSummary } from "./PreflightSummary";
 import { SettingsForm } from "./Settings";
 import "./style.css";
 
@@ -291,6 +292,8 @@ function Commander({ initial, remotes }: { initial: Config; remotes: string[] })
         <h3>{modal.sources.length} selected</h3>
         {modal.sources.map(item => <div className="basket-line" key={address(item)}>{address(item)}</div>)}
         {modal.destination && <h3>To · {address(modal.destination)}/</h3>}
+        {modal.destination && modal.title !== "Delete" && <PreflightSummary
+          action={modal.title === "Move" ? "move" : "copy"} sources={modal.sources} destination={modal.destination} />}
         <p>{modal.title === "Delete" ? "Permanently delete these items and all their contents?" :
           `${transferWarning}${modal.title === "Move" ? " Transferred files will be removed from the source." : ""}`}</p>
         <div className="actions">
