@@ -48,8 +48,13 @@ export function useSaveExplorer(left: () => PaneView, right: () => PaneView, sid
     }
   }, [left, right, side, basket]);
 
+  const schedule = useCallback(() => {
+    clearTimeout(timer.current);
+    timer.current = window.setTimeout(save, 150);
+  }, [save]);
+
   useLayoutEffect(() => {
-    save();
+    schedule();
     function flush() {
       if (timer.current !== undefined) save();
     }
@@ -60,10 +65,7 @@ export function useSaveExplorer(left: () => PaneView, right: () => PaneView, sid
       document.removeEventListener("visibilitychange", flush);
       clearTimeout(timer.current);
     };
-  }, [save]);
+  }, [save, schedule]);
 
-  return () => {
-    clearTimeout(timer.current);
-    timer.current = window.setTimeout(save, 150);
-  };
+  return schedule;
 }

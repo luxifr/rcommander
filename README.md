@@ -72,7 +72,8 @@ No raw RC listener or arbitrary command endpoint is published.
 - Desktop: choose remotes from the pane headers. Double-click or press Enter
   to open. Use the boxes, Ctrl-click or Shift-click to mark files. If none
   are marked the cursor is the source. F5/F6 use the other open directory.
-  Drag to the opposite pane to copy, or hold Shift to move. Confirm the paths
+  Drag to the opposite pane to copy, or hold Shift to move. Dragging an
+  unmarked item selects it in place of any other marks. Confirm the paths
   before submitting. Folders retain their names; copying never mirrors deletions.
 - The copy and move dialogs check both sides first: how many files and bytes
   will transfer, how many identical files are already there, and which
@@ -196,14 +197,24 @@ separately from editable file values. See [the shared schema and defaults](src/m
 Process bootstrap variables `HOST`, `PORT`, `RCMD_DATA` and `RCLONE_CONFIG`
 are deployment settings, not editable by web clients.
 
+## Won't do
+
+Ideas that were considered and declined. Please don't propose them again
+unless the reasons change.
+
+- **Failure notifications and webhooks** (ntfy, Gotify, Slack and similar):
+  out of scope. Failures stay flagged in the app until reviewed.
+
 ## Checks
 
 GitHub Actions runs all of these on pull requests and pushes to `main`.
 
 - `sh scripts/check.sh` runs the build, API and browser checks below in one go.
 - `npm run build` type-checks and builds the UI and API.
-- `npm test` exercises the API with temporary local alias remotes on ports 18789–18796,
-  including stopping, lost contact with rclone and an unwritable journal.
+- `npm test` exercises the API against temporary local alias remotes, each
+  test with its own server on a free port. It includes stopping, lost contact
+  with rclone and an unwritable journal. Run one with
+  `npx tsx --test --test-name-pattern="bookmarks" tests/server.test.ts`.
 - `npx playwright install chromium` then `npm run test:ui` checks browser
   interactions with intercepted API fixtures. Set `CHROMIUM_PATH` to use an
   existing browser instead.

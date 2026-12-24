@@ -100,7 +100,7 @@ test("returning to the explorer restores both views and matches the cursor by pa
   await expect.poll(() => a.getByLabel("Files A").evaluate(node => node.scrollTop)).toBe(500);
   // Scroll events fire on a later frame, and saving is debounced.
   await expect.poll(() => page.evaluate(() =>
-    JSON.parse(localStorage.getItem("rcommander.explorer.v1")!).left.scrollTop)).toBe(500);
+    JSON.parse(localStorage.getItem("rcommander.explorer.v1") ?? "null")?.left.scrollTop)).toBe(500);
   names = names.filter(name => name !== "item-68.txt");
   await page.reload();
   await expect(b).toHaveClass(/active/);
@@ -604,4 +604,94 @@ test("the copy dialog reports size and conflicts without blocking confirmation",
   await page.keyboard.press("F5");
   await expect(dialog).toContainText("Could not check ahead: Error: remote is down");
   await expect(page.getByRole("button", { name: "Confirm Copy" })).toBeEnabled();
+});
+
+for (const width of [1395, 390]) test(`a large folder renders few rows but navigates as a whole at ${width}px`, async ({ page }) => {
+  await page.setViewportSize({ width, height: 740 });
+  await page.route("**/api/list", route => {
+    const { remote, path } = route.request().postDataJSON();
+    const names = path ? ["inside.txt"] : Array.from({ length: 5000 }, (_, i) => `item-${i}`);
+    return route.fulfill({ json: names.map((name, i) => ({
+      remote, path: path ? `${path}/${name}` : name, name, dir: !path && i < 3000, size: 1, modified: "",
+    })) });
+  });
+  await page.goto("/");
+  const pane = page.getByRole("region", { name: "Pane A" });
+  const list = pane.getByLabel("Files A");
+  const row = (name: string) => pane.locator(".file").filter({ has: page.getByRole("button", { name, exact: true }) });
+  await expect(row("item-0")).toBeInViewport();
+  expect(await pane.locator(".file").count()).toBeLessThan(120);
+  await page.keyboard.press("End");
+  await expect(row("item-4999")).toBeInViewport({ ratio: .95 });
+  await expect(row("item-4999")).toHaveClass(/cursor/);
+  expect(await list.evaluate(el => el.scrollHeight - el.scrollTop - el.clientHeight)).toBeLessThan(2);
+  await page.keyboard.press("Home");
+  await expect(row("item-0")).toBeInViewport({ ratio: .95 });
+
+  // Put the middle row at the top, open it, and come back to it.
+  await list.evaluate(el => { el.scrollTop = el.scrollHeight / 2; });
+  await expect(row("item-2500")).toBeInViewport();
+  expect(await pane.locator(".file").count()).toBeLessThan(120);
+  if (width > 800) {
+    await list.evaluate(el => { el.scrollTop = 0; });
+    await row("item-0").getByRole("button", { name: "item-0", exact: true }).click();
+    await list.evaluate(el => { el.scrollTop = el.scrollHeight / 2; });
+    await row("item-2505").getByRole("button", { name: "item-2505", exact: true }).click({ modifiers: ["Shift"] });
+    await expect(pane.locator(".summary")).toContainText("2506 marked");
+    await row("item-2505").getByRole("button", { name: "item-2505", exact: true }).dblclick();
+  } else await row("item-2505").getByRole("button", { name: "item-2505", exact: true }).click();
+  await expect(row("inside.txt")).toBeVisible();
+  await page.keyboard.press("Backspace");
+  await expect(row("item-2505")).toHaveClass(/cursor/);
+  await expect(row("item-2505")).toBeInViewport({ ratio: .95 });
+
+  const position = await list.evaluate(el => el.scrollTop);
+  expect(position).toBeGreaterThan(10000);
+  await expect.poll(() => page.evaluate(() =>
+    JSON.parse(localStorage.getItem("rcommander.explorer.v1") ?? "null")?.left.scrollTop)).toBe(position);
+  await page.reload();
+  await expect(row("item-2505")).toBeInViewport({ ratio: .95 });
+  expect(await list.evaluate(el => el.scrollTop)).toBe(position);
+
+  await pane.getByLabel("Filter A").fill("item-499");
+  await expect(row("item-499")).toBeInViewport();
+  await expect(pane.locator(".file")).toHaveCount(11);
+});
+
+test("Home and End scroll back when the cursor is already there", async ({ page }) => {
+  await page.route("**/api/list", route => {
+    const { remote, path } = route.request().postDataJSON();
+    return route.fulfill({ json: Array.from({ length: 200 }, (_, i) => ({
+      remote, path: `${path ? `${path}/` : ""}item-${i}`, name: `item-${i}`, dir: !path, size: 1, modified: "",
+    })) });
+  });
+  await page.goto("/");
+  const pane = page.getByRole("region", { name: "Pane A" });
+  const list = pane.getByLabel("Files A");
+  await pane.getByRole("button", { name: "item-0", exact: true }).dblclick();
+  await expect(pane.locator(".parent")).toBeInViewport();
+  const top = () => list.evaluate(el => el.scrollTop);
+  await list.evaluate(el => { el.scrollTop = 2000; });
+  await page.keyboard.press("Home");
+  await expect.poll(top).toBe(0);
+  await page.keyboard.press("End");
+  await expect.poll(top).toBeGreaterThan(2000);
+  const end = await top();
+  await list.evaluate(el => { el.scrollTop = 0; });
+  await page.keyboard.press("End");
+  await expect.poll(top).toBe(end);
+});
+
+test("dragging an unmarked item selects it instead of the previous marks", async ({ page }) => {
+  await page.goto("/");
+  const a = page.getByRole("region", { name: "Pane A" });
+  await a.getByLabel("Mark one.txt").click();
+  await a.getByRole("button", { name: "two.txt", exact: true }).dragTo(page.getByLabel("Files B"));
+  const dialog = page.getByRole("dialog", { name: "Copy" });
+  await expect(dialog).toContainText("Workspace:two.txt");
+  await expect(dialog).not.toContainText("Workspace:one.txt");
+  await dialog.getByRole("button", { name: "Cancel" }).click();
+  await expect(a.getByLabel("Mark two.txt")).toHaveAttribute("aria-pressed", "true");
+  await expect(a.getByLabel("Mark one.txt")).toHaveAttribute("aria-pressed", "false");
+  await expect(a.locator(".cursor")).toContainText("two.txt");
 });

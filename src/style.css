@@ -144,7 +144,8 @@ option { background: var(--eu-bg); color: var(--eu-ink); }
 .box svg.lucide { width: 14px; height: 14px; stroke-width: 3; }
 .listing { flex: 1; min-height: 0; overflow: auto; outline: none; }
 .file, .parent { height: var(--row); user-select: none; }
-.file:nth-child(even) { background: color-mix(in srgb, var(--eu-ink) 2.2%, transparent); }
+.rows { box-sizing: border-box; height: calc(var(--row) * var(--count)); padding-top: calc(var(--row) * var(--first)); }
+.file.even { background: color-mix(in srgb, var(--eu-ink) 2.2%, transparent); }
 .file button { height: 100%; }
 .file .item { gap: 9px; padding-right: 6px; }
 .item svg { width: 1.07em; height: 1.07em; }
