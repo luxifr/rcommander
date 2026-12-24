@@ -84,6 +84,9 @@ test("returning to the explorer restores both views and matches the cursor by pa
   await b.getByLabel("Filter B").fill("fold");
   await a.getByLabel("Files A").evaluate(node => { node.scrollTop = 500; });
   await expect.poll(() => a.getByLabel("Files A").evaluate(node => node.scrollTop)).toBe(500);
+  // Scroll events fire on a later frame, and saving is debounced.
+  await expect.poll(() => page.evaluate(() =>
+    JSON.parse(localStorage.getItem("rcommander.explorer.v1")!).left.scrollTop)).toBe(500);
   names = names.filter(name => name !== "item-68.txt");
   await page.reload();
   await expect(b).toHaveClass(/active/);
