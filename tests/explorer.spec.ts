@@ -1,5 +1,15 @@
-import { expect, test } from "@playwright/test";
-import { address, defaults, type Bookmark, type BookmarkChange } from "../src/model";
+import { expect, test, type Page } from "@playwright/test";
+import { address, defaults, summarize, type Bookmark, type BookmarkChange, type Job } from "../src/model";
+
+// Newest first, like the API. Fixtures only fill in the fields under test.
+async function mockJobs(page: Page, jobs: () => object[]) {
+  await page.route("**/api/jobs", route => route.fulfill({ json: jobs() }));
+  await page.route("**/api/status*", route => {
+    const list = jobs() as Job[];
+    const revision = JSON.stringify(list.map(j => [j.id, j.state, j.stopping, j.acknowledged]));
+    return route.fulfill({ json: { revision, ...summarize(list) } });
+  });
+}
 
 test.beforeEach(async ({ page }) => {
   let bookmarks: Bookmark[] = [];
@@ -26,6 +36,10 @@ test.beforeEach(async ({ page }) => {
         dir: name === "folder", size: 10, modified: "2026-01-01T12:00:00Z",
       })) });
     }
+    if (endpoint === "/api/preflight") return route.fulfill({ json: {
+      files: 1, bytes: 10, unknownSizes: 0, same: 0, conflicts: 0, examples: [], missing: [], overwrite: false,
+    } });
+    if (endpoint === "/api/status") return route.fulfill({ json: { revision: 1, ...summarize([]) } });
     if (endpoint === "/api/jobs" || endpoint === "/api/transfer") return route.fulfill({ json: [] });
     return route.abort();
   });
@@ -84,6 +98,9 @@ test("returning to the explorer restores both views and matches the cursor by pa
   await b.getByLabel("Filter B").fill("fold");
   await a.getByLabel("Files A").evaluate(node => { node.scrollTop = 500; });
   await expect.poll(() => a.getByLabel("Files A").evaluate(node => node.scrollTop)).toBe(500);
+  // Scroll events fire on a later frame, and saving is debounced.
+  await expect.poll(() => page.evaluate(() =>
+    JSON.parse(localStorage.getItem("rcommander.explorer.v1")!).left.scrollTop)).toBe(500);
   names = names.filter(name => name !== "item-68.txt");
   await page.reload();
   await expect(b).toHaveClass(/active/);
@@ -226,7 +243,7 @@ test("clear history requires confirmation and excludes active and newly finished
   const job = { source, action: "copy", created: Date.now(), errors: [] };
   let jobs = ["done", "failed", "running", "queued"].map(state => ({ ...job, id: state, state }));
   const requests: string[][] = [];
-  await page.route("**/api/jobs", route => route.fulfill({ json: jobs }));
+  await mockJobs(page, () => jobs);
   await page.route("**/api/jobs/clear", route => {
     const { ids } = route.request().postDataJSON();
     requests.push(ids);
@@ -278,7 +295,7 @@ test("long paths truncate inside the transfer monitor and wrap in history", asyn
   const source = { remote: "Workspace", path, dir: false };
   const job = { id: "long", state: "running", action: "copy", source,
     target: { ...source, remote: "Archive" }, created: Date.now(), errors: [] };
-  await page.route("**/api/jobs", route => route.fulfill({ json: [job] }));
+  await mockJobs(page, () => [job]);
   await page.goto("/");
   const monitor = page.locator(".monitor");
   const label = monitor.locator(".job-info span");
@@ -316,7 +333,7 @@ test("parallel file bars align with the total and expose independent progress an
   const stats = { bytes: 250, totalBytes: 500, transfers: 0, totalTransfers: 3, speed: 10, eta: 25,
     files, transferring: [files[0], files[2]] };
   const job = { id: "batch", source, state: "running", action: "copy", created: Date.now(), stats, errors: [] };
-  await page.route("**/api/jobs", route => route.fulfill({ json: [job] }));
+  await mockJobs(page, () => [job]);
   await page.goto("/");
   const monitor = page.locator(".monitor");
   const total = monitor.getByRole("progressbar", { name: "Transfer progress" });
@@ -375,7 +392,7 @@ test("a full row of active transfers fits on mobile even with unknown and tiny s
   const job = { id: "full", state: "running", action: "copy", created: Date.now(), errors: [],
     source: { remote: "Workspace", path: "folder", dir: true },
     stats: { bytes: 0, totalBytes: 1e10, transfers: 0, totalTransfers: 64, speed: 0, eta: null, transferring } };
-  await page.route("**/api/jobs", route => route.fulfill({ json: [job] }));
+  await mockJobs(page, () => [job]);
   await page.goto("/");
   const row = page.locator(".monitor .file-progress");
   await expect(row.getByRole("progressbar")).toHaveCount(64);
@@ -393,7 +410,7 @@ test("a large manifest stays proportional between waves of active files", async 
   const job = { id: "many", state: "running", action: "copy", created: Date.now(), errors: [],
     source: { remote: "Workspace", path: "folder", dir: true },
     stats: { bytes: 1e9, totalBytes: 1e9 + 999, transfers: 1, totalTransfers: 1000, speed: 0, eta: null, files } };
-  await page.route("**/api/jobs", route => route.fulfill({ json: [job] }));
+  await mockJobs(page, () => [job]);
   await page.goto("/");
   const row = page.locator(".monitor .file-progress");
   await expect(row.locator(".eu-prog-track")).toHaveCount(1000);
@@ -408,7 +425,7 @@ test("transfer ETA includes each relevant unit and omits unknown estimates", asy
     source: { remote: "Workspace", path: "file.txt", dir: false },
     stats: { bytes: 1, totalBytes: 100, transfers: 0, totalTransfers: 1, speed: 1, eta },
   }));
-  await page.route("**/api/jobs", route => route.fulfill({ json: jobs }));
+  await mockJobs(page, () => jobs);
   await page.goto("/");
   await expect(page.locator(".monitor .readout")).toContainText("ETA 59s");
   await page.locator(".monitor").click();
@@ -426,7 +443,7 @@ test("running progress and unreviewed failure remain visible together", async ({
     created: Date.now() - 7200000, errors: ["Existing file differs: one.txt", "Failed: two.txt"] };
   const running = { ...failed, id: "now", state: "running", errors: [],
     stats: { bytes: 10, totalBytes: 100, transfers: 1, totalTransfers: 4, speed: 10, eta: 9 } };
-  await page.route("**/api/jobs", route => route.fulfill({ json: [running, failed] }));
+  await mockJobs(page, () => [running, failed]);
   await page.route("**/api/jobs/last", route => route.fulfill({ json: failed }));
   await page.route("**/api/jobs/last/retry", route => route.fulfill({ json: ["next"] }));
   await page.goto("/");
@@ -439,4 +456,152 @@ test("running progress and unreviewed failure remain visible together", async ({
   const request = page.waitForRequest("**/api/jobs/last/retry");
   await page.getByText("Confirm retry").click();
   expect((await request).method()).toBe("POST");
+});
+
+test("stop asks for confirmation from the monitor and stopped jobs offer retry", async ({ page }) => {
+  const job = { id: "now", state: "running", action: "copy", created: Date.now(), errors: [],
+    source: { remote: "Workspace", path: "one.txt", dir: false }, target: { remote: "Archive", path: "one.txt" } };
+  let current: object = job;
+  let stops = 0;
+  await mockJobs(page, () => [current]);
+  await page.route("**/api/jobs/now/stop", route => {
+    stops++;
+    current = { ...job, stopping: true };
+    return route.fulfill({ json: true });
+  });
+  await page.goto("/");
+  const stop = page.locator(".monitor").getByRole("button", { name: /^Stop COPY/ });
+  await stop.click();
+  await expect(page.getByRole("dialog", { name: "Stop" })).toBeVisible();
+  await page.getByRole("button", { name: "Keep going" }).click();
+  expect(stops).toBe(0);
+  await stop.click();
+  await page.getByRole("button", { name: "Confirm stop" }).click();
+  await expect(page.locator(".monitor .job")).toContainText("stopping");
+  await expect(stop).toBeDisabled();
+  expect(stops).toBe(1);
+  current = { ...job, state: "stopped", finished: Date.now() };
+  await expect(page.locator(".monitor .job")).toContainText("stopped");
+  await expect(stop).toHaveCount(0);
+  await expect(page.locator(".monitor")).toContainText("0 failed");
+  await page.getByText("History (1)").click();
+  await expect(page.getByRole("button", { name: "Retry" })).toBeVisible();
+  await expect(page.getByText("Acknowledge")).toHaveCount(0);
+});
+
+test("stop all confirms, sends every active job and leaves finished ones alone", async ({ page }) => {
+  const job = { action: "copy", created: Date.now(), errors: [],
+    source: { remote: "Workspace", path: "one.txt", dir: false } };
+  let jobs = ["queued", "queued", "running", "done"].map((state, i) => ({ ...job, id: String(i), state }));
+  const requests: string[][] = [];
+  await mockJobs(page, () => jobs);
+  await page.route("**/api/jobs/stop", route => {
+    requests.push(route.request().postDataJSON().ids);
+    jobs = jobs.map(j => j.state === "done" ? j : { ...j, state: "stopped" });
+    return route.fulfill({ json: true });
+  });
+  await page.goto("/");
+  await page.getByText("History (4)").click();
+  await page.getByRole("button", { name: "Stop all (3)" }).click();
+  await page.getByRole("button", { name: "Keep going" }).click();
+  expect(requests).toEqual([]);
+  await page.getByRole("button", { name: "Stop all (3)" }).click();
+  await page.getByRole("button", { name: "Confirm stop all" }).click();
+  await expect(page.locator(".monitor")).toContainText("0 queued");
+  expect(requests).toEqual([["0", "1", "2"]]);
+  await page.getByText("History (4)").click();
+  await expect(page.getByRole("button", { name: /^Stop all/ })).toHaveCount(0);
+});
+
+test("polling merges changed files and loads history only while it is open", async ({ page }) => {
+  const file = (name: string, bytes: number, state: string, revision: number) => ({ name, size: 100, bytes, state, revision });
+  let files = [file("a", 0, "pending", 1), file("b", 50, "active", 1)];
+  const job = () => ({ id: "live", state: "running", action: "copy", created: Date.now(), errors: [],
+    source: { remote: "Workspace", path: "folder", dir: true },
+    stats: { bytes: 50, totalBytes: 200, transfers: 0, totalTransfers: 2, speed: 1, eta: 1, files } });
+  const sent: (string[] | undefined)[] = [];
+  let lists = 0;
+  await page.route("**/api/jobs", route => { lists++; return route.fulfill({ json: [job()] }); });
+  await page.route("**/api/status*", route => {
+    const query = new URL(route.request().url()).searchParams;
+    const status = summarize([job() as Job], { job: query.get("job") ?? "", since: Number(query.get("since")) });
+    sent.push(status.files?.changed.map(f => f.name));
+    return route.fulfill({ json: { revision: 1, ...status } });
+  });
+  await page.goto("/");
+  const bar = (name: string) => page.locator(".monitor").getByRole("progressbar", { name, exact: true });
+  await expect(bar("b")).toHaveAttribute("aria-valuenow", "50");
+  files = [files[0], file("b", 80, "active", 2)];
+  await expect(bar("b")).toHaveAttribute("aria-valuenow", "80");
+  await expect(bar("a")).toHaveAttribute("aria-valuenow", "0");
+  await expect.poll(() => sent.at(-1)).toEqual([]);
+  expect(sent[0]).toEqual(["a", "b"]);
+  expect(sent).toContainEqual(["b"]);
+  expect(lists).toBe(0);
+  await page.getByText("History (1)").click();
+  await expect(page.getByRole("dialog").getByRole("progressbar", { name: "b", exact: true })).toHaveAttribute("aria-valuenow", "80");
+  const polls = sent.length;
+  await expect.poll(() => sent.length).toBeGreaterThan(polls + 1);
+  expect(lists).toBe(1);
+});
+
+test("retry all offers a checklist and acknowledge all clears the flags", async ({ page }) => {
+  await page.setViewportSize({ width: 360, height: 740 });
+  const job = { action: "copy", created: Date.now(), finished: Date.now(), errors: ["broken"] };
+  const make = (id: string, state: string, rest = {}) =>
+    ({ ...job, id, state, source: { remote: "Workspace", path: `${id}.txt`, dir: false }, ...rest });
+  let jobs = [
+    make("again", "failed", { retryOf: "old" }), make("halted", "stopped"), make("broken", "failed"),
+    make("old", "failed", { acknowledged: true }), make("ignored", "failed", { acknowledged: true }), make("fine", "done"),
+  ];
+  const requests: Record<string, string[]> = {};
+  await mockJobs(page, () => jobs);
+  for (const action of ["retry", "ack"]) await page.route(`**/api/jobs/${action}`, route => {
+    requests[action] = route.request().postDataJSON().ids;
+    if (action === "ack") jobs = jobs.map(j => ({ ...j, acknowledged: true }));
+    return route.fulfill({ json: true });
+  });
+  await page.goto("/");
+  await page.locator(".monitor-bar").click();
+  await page.getByRole("button", { name: "Retry all (3)" }).click();
+  const dialog = page.getByRole("dialog");
+  await expect(dialog.getByRole("checkbox")).toHaveCount(3);
+  await dialog.getByLabel(/halted\.txt/).uncheck();
+  expect(await dialog.evaluate(el => el.scrollWidth <= el.clientWidth)).toBe(true);
+  await page.getByRole("button", { name: "Confirm retry (2)" }).click();
+  await expect(dialog).toHaveCount(0);
+  expect(requests.retry).toEqual(["again", "broken"]);
+  await page.locator(".monitor-bar").click();
+  await page.getByRole("button", { name: "Acknowledge all (2)" }).click();
+  await expect(page.locator(".monitor")).toContainText("0 failed");
+  expect(requests.ack).toEqual(["again", "broken"]);
+  await expect(page.getByRole("button", { name: /^Acknowledge all/ })).toHaveCount(0);
+});
+
+test("the copy dialog reports size and conflicts without blocking confirmation", async ({ page }) => {
+  let release = () => {};
+  const held = new Promise<void>(resolve => { release = resolve; });
+  await page.route("**/api/preflight", async route => {
+    expect(route.request().postDataJSON()).toMatchObject({ action: "copy", destination: { remote: "Archive", path: "" } });
+    await held;
+    return route.fulfill({ json: { files: 1200, bytes: 3 * 1024 ** 3, unknownSizes: 0, same: 5, conflicts: 22,
+      examples: ["folder/clash.txt"], missing: [], overwrite: false } });
+  });
+  await page.goto("/");
+  await expect(page.getByLabel("Mark one.txt")).toBeVisible();
+  await page.keyboard.press("F5");
+  const dialog = page.getByRole("dialog");
+  await expect(dialog).toContainText("Checking both sides");
+  await expect(page.getByRole("button", { name: "Confirm Copy" })).toBeEnabled();
+  release();
+  await expect(dialog).toContainText("1,200 files to copy · 3.0 GiB");
+  await expect(dialog).toContainText("5 identical files already there");
+  await dialog.getByText("22 existing files will be kept and reported as failed").click();
+  await expect(dialog.getByText("folder/clash.txt")).toBeVisible();
+  await expect(dialog).toContainText("and 21 more");
+  await page.keyboard.press("Escape");
+  await page.route("**/api/preflight", route => route.fulfill({ status: 500, json: { error: "remote is down" } }));
+  await page.keyboard.press("F5");
+  await expect(dialog).toContainText("Could not check ahead: Error: remote is down");
+  await expect(page.getByRole("button", { name: "Confirm Copy" })).toBeEnabled();
 });

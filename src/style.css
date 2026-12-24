@@ -190,6 +190,9 @@ option { background: var(--eu-bg); color: var(--eu-ink); }
   .file-progress .eu-prog-track { border: 0; }
 }
 .file-progress button:is(:hover, :focus-visible) .eu-prog-track { outline: 1px solid var(--eu-ink); outline-offset: -1px; }
+.job-head { display: flex; align-items: center; gap: 12px; min-width: 0; }
+.job-head .job-info { flex: 1; min-width: 0; }
+.job-head .eu-btn { flex: none; }
 .job-info { gap: 12px; }
 .monitor .job-info span {
   flex: 1;
@@ -227,7 +230,14 @@ h3 { color: var(--hot); font-size: 1.15em; }
 .body { overflow: auto; padding: 0 16px 16px; }
 .body > :first-child { margin-top: 16px; }
 .actions { flex-wrap: wrap; gap: 10px; justify-content: flex-end; margin-top: 16px; }
-.history-tools { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 8px; }
+.history-tools { display: flex; align-items: center; justify-content: flex-end; flex-wrap: wrap; gap: 8px; }
+.history-tools .check { margin-right: auto; }
+.preflight { display: grid; gap: 6px; border: 1px solid var(--line); background: var(--soft); padding: 10px 12px; margin: 12px 0; overflow-wrap: anywhere; }
+.preflight pre { margin: 6px 0 0; max-height: 25dvh; overflow: auto; }
+.retry-line { display: flex; align-items: center; gap: 10px; min-height: 36px; padding: 8px 0; border-bottom: 1px solid var(--dim); }
+.retry-line input { flex: none; }
+.retry-line b { flex: none; width: 4.5em; text-transform: uppercase; font-weight: 400; }
+.retry-line span { min-width: 0; overflow-wrap: anywhere; }
 dialog .eu-btn { min-height: 36px; font-size: 15px; }
 dialog > .problem { background: var(--soft); padding: 12px; white-space: pre-wrap; max-height: 25dvh; overflow: auto; }
 .basket-line, .setting, article, dl div { border-bottom: 1px solid var(--dim); padding: 8px 0; }
@@ -299,6 +309,7 @@ input[type=checkbox] { width: 17px; height: 17px; cursor: pointer; }
   [data-fui] .monitor-bar { font-size: min(.8em, 3vw); }
   .monitor-bar strong { padding: 0 7px; }
   .monitor .job { font-size: .88em; }
+  .history-tools .eu-btn { flex-grow: 1; }
   .setting { grid-template-columns: 1fr; gap: 4px; }
   .setting .override { justify-content: start; }
   .body { padding-inline: 12px; }

@@ -2,17 +2,23 @@ import { existsSync, readFileSync } from "node:fs";
 import { join as diskPath } from "node:path";
 import { randomUUID } from "node:crypto";
 import { atomicWrite, config, data } from "./config.ts";
-import { address, basename, join, type Job, type Place, type Transfer } from "./model.ts";
+import { address, basename, isActive, join, retryable, type Job, type Place, type Transfer } from "./model.ts";
 import { execute } from "./rclone.ts";
 
 const journal = diskPath(data, "jobs.json");
 export let jobs: Job[] = existsSync(journal) ? JSON.parse(readFileSync(journal, "utf8")) : [];
-const save = (records = jobs) => atomicWrite(journal, JSON.stringify(records, (key, value) =>
-  key === "files" || key === "transferring" ? undefined : value));
+// Tells clients when to refetch the history. Starting from the clock keeps it
+// from repeating after a restart.
+export let revision = Date.now();
+function save(records = jobs) {
+  revision++;
+  atomicWrite(journal, JSON.stringify(records, (key, value) =>
+    key === "files" || key === "transferring" ? undefined : value));
+}
 export class Conflict extends Error {}
 
 export function clearHistory(ids: Set<string>) {
-  const kept = jobs.filter(job => !ids.has(job.id) || job.state === "queued" || job.state === "running");
+  const kept = jobs.filter(job => !ids.has(job.id) || isActive(job));
   save(kept);
   jobs = kept;
 }
@@ -38,60 +44,111 @@ export function plan({ sources, destination, action }: Transfer): Request[] {
   });
 }
 
-let busy = false;
+// Keeps working from memory while the disk is unavailable. A restart before
+// the retry succeeds flags the job as interrupted rather than replaying it.
+function saveSoon() {
+  try {
+    save();
+  } catch (err) {
+    console.error(`Journal write failed, retrying: ${err}`);
+    setTimeout(saveSoon, 5000).unref();
+  }
+}
+
+let running: AbortController | undefined;
 async function drain() {
-  if (busy) return;
-  busy = true;
+  if (running) return;
   // Clearing history can replace the journal while execute() is pending.
   while (true) {
     const job = jobs.find(j => j.state === "queued");
     if (!job) break;
+    running = new AbortController();
     job.state = "running";
-    save();
     try {
-      await execute(job);
+      try {
+        save();
+      } catch (err) {
+        throw new Error(`Not started, could not write the journal: ${err}`);
+      }
+      await execute(job, running.signal);
       job.state = "done";
     } catch (err) {
-      job.state = "failed";
-      job.errors.push(String(err));
+      if (running.signal.aborted) job.state = "stopped";
+      else {
+        job.state = "failed";
+        job.errors.push(String(err));
+      }
     }
+    delete job.stopping;
     delete job.stats?.files;
     delete job.stats?.transferring;
+    delete job.stats?.progressError;
     job.finished = Date.now();
-    save();
+    saveSoon();
   }
-  busy = false;
+  running = undefined;
 }
 
-export function enqueue(requests: Request[], previous?: Job) {
+export function stop(ids: Set<string>) {
+  const active = jobs.filter(job => ids.has(job.id) && isActive(job));
+  if (!active.length) throw new Conflict("Already finished");
+  const queued = active.filter(job => job.state === "queued");
+  // Settle the queue in this same tick, before the drain can pick from it.
+  for (const job of active) {
+    if (job.state === "running") {
+      job.stopping = true;
+      running?.abort();
+      revision++;
+    }
+  }
+  if (!queued.length) return;
+  for (const job of queued) {
+    job.state = "stopped";
+    job.finished = Date.now();
+  }
+  try {
+    save();
+  } catch (err) {
+    for (const job of queued) {
+      job.state = "queued";
+      delete job.finished;
+    }
+    throw err;
+  }
+}
+
+export function enqueue(requests: Request[], retried: Job[] = []) {
   const { transfers, retries, overwrite } = config.values;
   const added: Job[] = requests.map(request => ({
     ...request, id: randomUUID(), created: Date.now(), state: "queued", errors: [],
     options: { transfers, retries, overwrite },
   }));
   jobs.push(...added);
-  const wasAcknowledged = previous?.acknowledged;
-  if (previous) previous.acknowledged = true;
   try {
-    save();
+    acknowledge(retried);
   } catch (err) {
     jobs.splice(-added.length);
-    if (previous) previous.acknowledged = wasAcknowledged;
     throw err;
   }
   void drain();
   return added.map(j => j.id);
 }
 
-export function acknowledge(job: Job) {
-  const previous = job.acknowledged;
-  job.acknowledged = true;
+export function acknowledge(reviewed: Job[]) {
+  const previous = reviewed.map(job => job.acknowledged);
+  for (const job of reviewed) job.acknowledged = true;
   try {
     save();
   } catch (err) {
-    job.acknowledged = previous;
+    reviewed.forEach((job, i) => { job.acknowledged = previous[i]; });
     throw err;
   }
+}
+
+export function retry(ids: Set<string>) {
+  const again = retryable(jobs).filter(job => ids.has(job.id));
+  if (!again.length) throw new Conflict("Nothing to retry. See the latest attempts.");
+  return enqueue(again.map(({ action, source, target, id }) => ({ action, source, target, retryOf: id })), again);
 }
 
 export function recover() {
@@ -100,7 +157,8 @@ export function recover() {
       job.state = "failed";
       job.finished = Date.now();
       job.errors.push("Server interrupted. Check destination before retrying.");
-      save();
+      delete job.stopping;
+      saveSoon();
     }
   }
   void drain();

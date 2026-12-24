@@ -116,7 +116,7 @@ test("private RC: settings, browsing, transfers, persistent failure and retry", 
   let sawPending = false;
   let sawCompleted = false;
   for (let i = 0; i < 70; i++) {
-    const [job]: Job[] = await api("jobs");
+    const job: Job = await api(`jobs/${batch}`);
     const files = job.stats?.files;
     if (files && job.stats?.transferring?.length) {
       assert.deepEqual(files.map(f => [f.name, f.size]), [
@@ -145,7 +145,7 @@ test("private RC: settings, browsing, transfers, persistent failure and retry", 
   writeFileSync(join(root, "from/burst/z.bin"), Buffer.alloc(2 * 1024 ** 2));
   const [burst] = await api("transfer", { ...transfer, sources: [{ ...folder, path: "burst" }] });
   for (let i = 0; i < 40; i++) {
-    const [job]: Job[] = await api("jobs");
+    const job: Job = await api(`jobs/${burst}`);
     const files = job.stats?.files;
     if (files?.filter(f => f.state === "done").length === 140) {
       assert.equal(files.find(f => f.name === "z.bin")?.state, "active");
@@ -154,5 +154,10 @@ test("private RC: settings, browsing, transfers, persistent failure and retry", 
     assert.ok(!job.finished && i < 39, `Only ${job.stats?.transfers} small files accounted for`);
     await wait(100);
   }
+  const { files } = await api("status");
+  assert.equal(files.changed.length, 141);
+  const later = await api(`status?job=${burst}&since=${files.revision}`);
+  assert.ok(later.files.changed.length <= 1, JSON.stringify(later.files.changed));
+  assert.equal((await api("jobs"))[0].stats.files, undefined);
   assert.equal((await finish(burst)).state, "done");
 });

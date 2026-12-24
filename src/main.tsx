@@ -8,7 +8,8 @@ import { api, useJobs, useMobile } from "./client";
 import { Pane, usePane } from "./Pane";
 import { Bookmarks, useBookmarks } from "./Bookmarks";
 import { readExplorer, useSaveExplorer } from "./explorerState";
-import { History, Monitor } from "./Monitor";
+import { History, Monitor, RetryAll } from "./Monitor";
+import { PreflightSummary } from "./PreflightSummary";
 import { SettingsForm } from "./Settings";
 import "./style.css";
 
@@ -16,11 +17,11 @@ const keys = ["Help", "Basket", "View", "Rename", "Copy", "Move", "Mkdir", "Dele
 type Action = typeof keys[number];
 type Modal =
   | { title: "Help" | "Basket" | "Settings" | "History" }
-  | { title: "Clear history"; jobs: Job[] }
+  | { title: "Clear history" | "Stop all" | "Retry all"; jobs: Job[] }
   | { title: "View"; item: Source }
   | { title: "Mkdir" | "Rename"; place: Place; item?: Source }
   | { title: "Copy" | "Move" | "Delete"; sources: Source[]; destination?: Place; basket: boolean }
-  | { title: "Retry"; job: Job };
+  | { title: "Retry" | "Stop"; job: Job };
 
 function Dialog({ title, close, children, error }: {
   title: string; close: () => void; children: ReactNode; error: string;
@@ -68,7 +69,7 @@ function Commander({ initial, remotes }: { initial: Config; remotes: string[] })
   const dragging = useRef<Source[]>([]);
   const feed = useJobs(opts.pollMs);
   const bookmarks = useBookmarks();
-  const completed = feed.jobs.find(job => job.finished)?.id;
+  const completed = feed.completed;
   const left = usePane(remotes.includes(opts.leftRemote) ? opts.leftRemote : remotes[0] || "",
     opts.showHidden, revision, initial.values.leftRemote, saved?.left);
   const right = usePane(remotes.includes(opts.rightRemote) ? opts.rightRemote : remotes[1] || remotes[0] || "",
@@ -209,7 +210,7 @@ function Commander({ initial, remotes }: { initial: Config; remotes: string[] })
             }} />
         </Pane>)}
       </main>}
-    <Monitor feed={feed} expand={() => invoke("History")} />
+    <Monitor feed={feed} expand={() => invoke("History")} stop={job => show({ title: "Stop", job })} />
     <nav className="keys">
       {keys.map((action, i) => (!mobile || ["Basket", "Copy", "Move", "Mkdir", "Delete"].includes(action)) &&
         <button key={action} disabled={disabled(action)} onClick={() => invoke(action)}>
@@ -227,6 +228,10 @@ function Commander({ initial, remotes }: { initial: Config; remotes: string[] })
       {modal.title === "Settings" && <SettingsForm config={config} remotes={remotes} busy={busy}
         save={next => submit(async () => setConfig(await api<Config>("config", next, "PUT")))} />}
       {modal.title === "History" && <History feed={feed} retry={job => show({ title: "Retry", job })}
+        stop={job => show({ title: "Stop", job })}
+        retryAll={jobs => show({ title: "Retry all", jobs })}
+        ackAll={jobs => submit(() => api("jobs/ack", { ids: jobs.map(j => j.id) }), true)}
+        stopAll={jobs => show({ title: "Stop all", jobs })}
         clear={jobs => show({ title: "Clear history", jobs })}
         ack={job => submit(() => api(`jobs/${job.id}/ack`, {}), true)} />}
       {modal.title === "Clear history" && <>
@@ -287,6 +292,8 @@ function Commander({ initial, remotes }: { initial: Config; remotes: string[] })
         <h3>{modal.sources.length} selected</h3>
         {modal.sources.map(item => <div className="basket-line" key={address(item)}>{address(item)}</div>)}
         {modal.destination && <h3>To · {address(modal.destination)}/</h3>}
+        {modal.destination && modal.title !== "Delete" && <PreflightSummary
+          action={modal.title === "Move" ? "move" : "copy"} sources={modal.sources} destination={modal.destination} />}
         <p>{modal.title === "Delete" ? "Permanently delete these items and all their contents?" :
           `${transferWarning}${modal.title === "Move" ? " Transferred files will be removed from the source." : ""}`}</p>
         <div className="actions">
@@ -298,6 +305,29 @@ function Commander({ initial, remotes }: { initial: Config; remotes: string[] })
               if (modal.basket) setBasket([]);
               current.mark([]);
             })}>Confirm {modal.title}</button>
+        </div>
+      </>}
+      {modal.title === "Retry all" && <>
+        <p>Retry these sources with current settings. {transferWarning} Folder operations recheck the remaining contents.</p>
+        <RetryAll jobs={modal.jobs} busy={busy} submit={ids => submit(() => api("jobs/retry", { ids }))} />
+      </>}
+      {modal.title === "Stop all" && <>
+        <p>Stop {modal.jobs.length} running and queued operations? This includes work queued from other browsers.</p>
+        <p>Changes already made are kept, including finished files. Each job can be retried from the history.</p>
+        <div className="actions">
+          <button className="eu-btn" disabled={busy} onClick={() => show({ title: "History" })}>Keep going</button>
+          <button className="eu-btn" data-variant="emergency" disabled={busy} onClick={() =>
+            submit(() => api("jobs/stop", { ids: modal.jobs.map(j => j.id) }))}>Confirm stop all</button>
+        </div>
+      </>}
+      {modal.title === "Stop" && <>
+        <h3>{modal.job.action} · {address(modal.job.source)}</h3>
+        {modal.job.target && <p>To {address(modal.job.target)}</p>}
+        <p>Changes already made are kept, including finished files. You can retry from the history. Other queued jobs continue.</p>
+        <div className="actions">
+          <button className="eu-btn" disabled={busy} onClick={() => show()}>Keep going</button>
+          <button className="eu-btn" data-variant="emergency" disabled={busy} onClick={() =>
+            submit(() => api(`jobs/${modal.job.id}/stop`, {}))}>Confirm stop</button>
         </div>
       </>}
       {modal.title === "Retry" && <>

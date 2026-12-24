@@ -1,0 +1,44 @@
+name: CI
+on:
+  push:
+    branches: [main]
+  pull_request:
+permissions:
+  contents: read
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  app:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      # SHA-256 repositories need checkout v6.0.3 or later.
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+          cache: npm
+      - name: Install the rclone version from the Dockerfile
+        run: |
+          image=$(sed -n 's/^FROM \(rclone[^ ]*\) AS rclone$/\1/p' Dockerfile)
+          container=$(docker create "$image")
+          sudo docker cp "$container:/usr/local/bin/rclone" /usr/local/bin/rclone
+          docker rm "$container"
+          rclone version
+      - run: npm ci
+      - run: npx playwright install --with-deps chromium
+      - run: sh scripts/check.sh
+      - uses: actions/upload-artifact@v7
+        if: failure()
+        with:
+          name: test-results
+          path: test-results
+          if-no-files-found: ignore
+  image:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7
+      - run: docker build -t rcommander:local .
+      - run: sh scripts/check-image.sh

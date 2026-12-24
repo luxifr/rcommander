@@ -61,6 +61,7 @@ export interface Entry extends Source { name: string; size: number; modified: st
 export interface ActiveFile { name: string; size: number; bytes: number }
 export interface TransferFile extends ActiveFile {
   state: "pending" | "active" | "done" | "failed";
+  revision?: number;
 }
 export interface Stats {
   bytes: number; totalBytes: number; speed: number; transfers: number;
@@ -74,7 +75,8 @@ export interface Job {
   action: "copy" | "move" | "delete" | "rename";
   source: Source;
   target?: Place;
-  state: "queued" | "running" | "done" | "failed";
+  state: "queued" | "running" | "done" | "failed" | "stopped";
+  stopping?: boolean;
   created: number;
   finished?: number;
   stats?: Stats;
@@ -82,4 +84,59 @@ export interface Job {
   acknowledged?: boolean;
   retryOf?: string;
   options: Pick<Settings, "overwrite" | "retries" | "transfers">;
+}
+
+export interface JobStatus {
+  total: number;
+  queued: number;
+  failed: number;
+  completed?: string;
+  latest?: Job;
+  files?: { revision: number; changed: TransferFile[] };
+}
+export const isActive = (job: Job) => job.state === "queued" || job.state === "running";
+export const isFlagged = (job: Job) => job.state === "failed" && !job.acknowledged;
+export function retryable(jobs: Job[]) {
+  const retried = new Set(jobs.map(job => job.retryOf));
+  return jobs.filter(job => (job.state === "failed" || job.state === "stopped") && !retried.has(job.id));
+}
+export const brief = ({ stats, ...job }: Job): Job => {
+  if (stats) {
+    const { files, ...rest } = stats;
+    stats = rest;
+  }
+  return { ...job, stats, errors: job.errors.slice(0, 1) };
+};
+
+// What the monitor needs on every poll. Files are limited to those changed
+// since the revision the client already holds for that job.
+export function summarize(newestFirst: Job[], known?: { job: string; since: number }): JobStatus {
+  const failures = newestFirst.filter(isFlagged);
+  const latest = newestFirst.find(j => j.state === "running") ?? failures[0] ?? newestFirst[0];
+  const files = latest?.state === "running" ? latest.stats?.files : undefined;
+  const since = known && known.job === latest?.id ? known.since : 0;
+  let completed: Job | undefined;
+  for (const job of newestFirst) if (job.finished && job.finished > (completed?.finished ?? 0)) completed = job;
+  return {
+    total: newestFirst.length,
+    queued: newestFirst.filter(j => j.state === "queued").length,
+    failed: failures.length,
+    completed: completed?.id,
+    latest: latest && brief(latest),
+    files: files && {
+      revision: files.reduce((max, f) => Math.max(max, f.revision ?? 0), 0),
+      changed: files.filter(f => (f.revision ?? Infinity) > since),
+    },
+  };
+}
+
+export interface Preflight {
+  files: number;
+  bytes: number;
+  unknownSizes: number;
+  same: number;
+  conflicts: number;
+  examples: string[];
+  missing: string[];
+  overwrite: boolean;
 }
