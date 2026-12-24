@@ -118,6 +118,23 @@ test("stopping everything never starts a queued job", async t => {
   assert.equal(status.queued, 0);
   assert.ok(status.revision > revision);
   await assert.rejects(api("jobs/stop", { ids }), /Already finished/);
+
+  const retries = await api("jobs/retry", { ids: [ids[2], ids[0]] });
+  assert.equal(retries.length, 2);
+  const attempts = await Promise.all(retries.map((id: string) => api(`jobs/${id}`)));
+  assert.deepEqual(attempts.map(job => job.retryOf), [ids[0], ids[2]]);
+  await assert.rejects(api("jobs/retry", { ids: [ids[0], ids[2]] }), /Nothing to retry/);
+  for (const id of retries) assert.equal((await until(id, finished)).state, "done");
+  assert.equal(existsSync(join(root, "to/b")), false);
+});
+
+test("bulk acknowledge clears flags for the selected failures only", async t => {
+  const { api, until, finished } = await setup(t, 18795);
+  const ids: string[] = await api("delete", ["x", "y", "z"].map(path => ({ remote: "from", path, dir: false })));
+  for (const id of ids) assert.equal((await until(id, finished)).state, "failed");
+  await api("jobs/ack", { ids: ids.slice(0, 2) });
+  assert.equal((await api("status")).failed, 1);
+  assert.equal((await api(`jobs/${ids[2]}`)).acknowledged, undefined);
 });
 
 test("losing contact with rclone neither fails a live transfer nor starts the next one", async t => {

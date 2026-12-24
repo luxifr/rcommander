@@ -3,7 +3,7 @@ import { createTooltipController, Tooltip, TooltipContent, TooltipTrigger } from
 import { useOverflowTooltip } from "./OverflowTooltip";
 import { Activity, AlertTriangle, Check, ChevronDown, ChevronUp, RotateCw, Square, Trash2 } from "lucide-react";
 import { EvaProgress } from "./components/evangelion/progress";
-import { address, isActive, type Job, type TransferFile } from "./model";
+import { address, isActive, isFlagged, retryable, type Job, type TransferFile } from "./model";
 import { api, bytes, formatEta, useHistory, type useJobs } from "./client";
 
 type Feed = ReturnType<typeof useJobs>;
@@ -101,6 +101,20 @@ export function Monitor({ feed, expand, stop }: { feed: Feed; expand: () => void
   </>;
 }
 
+export function RetryAll({ jobs, busy, submit }: { jobs: Job[]; busy: boolean; submit: (ids: string[]) => void }) {
+  const [skipped, setSkipped] = useState<string[]>([]);
+  const ids = jobs.map(job => job.id).filter(id => !skipped.includes(id));
+  return <>
+    {jobs.map(job => <label className="check retry-line" key={job.id}>
+      <input type="checkbox" checked={!skipped.includes(job.id)} onChange={e =>
+        setSkipped(e.target.checked ? skipped.filter(id => id !== job.id) : [...skipped, job.id])} />
+      <b className={job.state === "failed" ? "alarm" : ""}>{job.state}</b> <span>{transferRoute(job)}</span>
+    </label>)}
+    <div className="actions"><button className="eu-btn" data-variant="primary" disabled={busy || !ids.length}
+      onClick={() => submit(ids)}>Confirm retry ({ids.length})</button></div>
+  </>;
+}
+
 function Report({ id }: { id: string }) {
   const [report, setReport] = useState("");
   return <details onToggle={e => {
@@ -112,9 +126,11 @@ function Report({ id }: { id: string }) {
 }
 
 const page = 100;
-export function History({ feed, retry, ack, clear, stop, stopAll }: {
+export function History({ feed, retry, ack, clear, stop, stopAll, retryAll, ackAll }: {
   feed: Feed; stop: (job: Job) => void; retry: (job: Job) => void; ack: (job: Job) => void; clear: (jobs: Job[]) => void;
   stopAll: (jobs: Job[]) => void;
+  retryAll: (jobs: Job[]) => void;
+  ackAll: (jobs: Job[]) => void;
 }) {
   const [failedOnly, filter] = useState(false);
   const [limit, setLimit] = useState(page);
@@ -122,12 +138,21 @@ export function History({ feed, retry, ack, clear, stop, stopAll }: {
   const retried = new Set(jobs.map(j => j.retryOf));
   const finished = jobs.filter(j => !isActive(j));
   const active = jobs.filter(isActive);
+  const flagged = jobs.filter(isFlagged);
+  // An acknowledged failure was set aside on purpose. It can still be retried by itself.
+  const again = retryable(jobs).filter(job => !job.acknowledged);
   const shown = jobs.filter(j => !failedOnly || j.state === "failed");
   return <>
     <div className="history-tools">
       <label className="check"><input type="checkbox" checked={failedOnly} onChange={e => filter(e.target.checked)} /> Failures only</label>
       {active.length > 1 && <button className="eu-btn" disabled={!!feed.offline} onClick={() => stopAll(active)}>
         <Square /> Stop all ({active.length})
+      </button>}
+      {again.length > 1 && <button className="eu-btn" disabled={!!feed.offline} onClick={() => retryAll(again)}>
+        <RotateCw /> Retry all ({again.length})
+      </button>}
+      {flagged.length > 1 && <button className="eu-btn" disabled={!!feed.offline} onClick={() => ackAll(flagged)}>
+        <Check /> Acknowledge all ({flagged.length})
       </button>}
       <button className="eu-btn" disabled={!finished.length || !!feed.offline} onClick={() => clear(finished)}>
         <Trash2 /> Clear history

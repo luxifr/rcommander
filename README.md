@@ -114,6 +114,9 @@ No raw RC listener or arbitrary command endpoint is published.
   stay where they are, partial ones are left to rclone to clean up, and the
   remaining queue continues. Stopped jobs can be retried from the history.
   **History (F10) → Stop all** does the same for everything running or queued.
+  **Retry all** lists stopped jobs and unacknowledged failures so you can
+  untick any to leave out, then queues the rest in their original order.
+  **Acknowledge all** clears every failure flag but keeps the error reports.
   If contact with rclone is lost mid-job, the monitor says so and keeps
   checking. The next job waits until the outcome is known.
   You can close the browser. Failed jobs stay flagged until acknowledged
@@ -194,7 +197,7 @@ GitHub Actions runs all of these on pull requests and pushes to `main`.
 
 - `sh scripts/check.sh` runs the build, API and browser checks below in one go.
 - `npm run build` type-checks and builds the UI and API.
-- `npm test` exercises the API with temporary local alias remotes on ports 18789–18794,
+- `npm test` exercises the API with temporary local alias remotes on ports 18789–18795,
   including stopping, lost contact with rclone and an unwritable journal.
 - `npx playwright install chromium` then `npm run test:ui` checks browser
   interactions with intercepted API fixtures. Set `CHROMIUM_PATH` to use an

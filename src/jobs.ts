@@ -2,7 +2,7 @@ import { existsSync, readFileSync } from "node:fs";
 import { join as diskPath } from "node:path";
 import { randomUUID } from "node:crypto";
 import { atomicWrite, config, data } from "./config.ts";
-import { address, basename, isActive, join, type Job, type Place, type Transfer } from "./model.ts";
+import { address, basename, isActive, join, retryable, type Job, type Place, type Transfer } from "./model.ts";
 import { execute } from "./rclone.ts";
 
 const journal = diskPath(data, "jobs.json");
@@ -117,35 +117,38 @@ export function stop(ids: Set<string>) {
   }
 }
 
-export function enqueue(requests: Request[], previous?: Job) {
+export function enqueue(requests: Request[], retried: Job[] = []) {
   const { transfers, retries, overwrite } = config.values;
   const added: Job[] = requests.map(request => ({
     ...request, id: randomUUID(), created: Date.now(), state: "queued", errors: [],
     options: { transfers, retries, overwrite },
   }));
   jobs.push(...added);
-  const wasAcknowledged = previous?.acknowledged;
-  if (previous) previous.acknowledged = true;
   try {
-    save();
+    acknowledge(retried);
   } catch (err) {
     jobs.splice(-added.length);
-    if (previous) previous.acknowledged = wasAcknowledged;
     throw err;
   }
   void drain();
   return added.map(j => j.id);
 }
 
-export function acknowledge(job: Job) {
-  const previous = job.acknowledged;
-  job.acknowledged = true;
+export function acknowledge(reviewed: Job[]) {
+  const previous = reviewed.map(job => job.acknowledged);
+  for (const job of reviewed) job.acknowledged = true;
   try {
     save();
   } catch (err) {
-    job.acknowledged = previous;
+    reviewed.forEach((job, i) => { job.acknowledged = previous[i]; });
     throw err;
   }
+}
+
+export function retry(ids: Set<string>) {
+  const again = retryable(jobs).filter(job => ids.has(job.id));
+  if (!again.length) throw new Conflict("Nothing to retry. See the latest attempts.");
+  return enqueue(again.map(({ action, source, target, id }) => ({ action, source, target, retryOf: id })), again);
 }
 
 export function recover() {

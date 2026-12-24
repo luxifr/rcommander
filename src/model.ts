@@ -95,6 +95,11 @@ export interface JobStatus {
   files?: { revision: number; changed: TransferFile[] };
 }
 export const isActive = (job: Job) => job.state === "queued" || job.state === "running";
+export const isFlagged = (job: Job) => job.state === "failed" && !job.acknowledged;
+export function retryable(jobs: Job[]) {
+  const retried = new Set(jobs.map(job => job.retryOf));
+  return jobs.filter(job => (job.state === "failed" || job.state === "stopped") && !retried.has(job.id));
+}
 export const brief = ({ stats, ...job }: Job): Job => {
   if (stats) {
     const { files, ...rest } = stats;
@@ -106,7 +111,7 @@ export const brief = ({ stats, ...job }: Job): Job => {
 // What the monitor needs on every poll. Files are limited to those changed
 // since the revision the client already holds for that job.
 export function summarize(newestFirst: Job[], known?: { job: string; since: number }): JobStatus {
-  const failures = newestFirst.filter(j => j.state === "failed" && !j.acknowledged);
+  const failures = newestFirst.filter(isFlagged);
   const latest = newestFirst.find(j => j.state === "running") ?? failures[0] ?? newestFirst[0];
   const files = latest?.state === "running" ? latest.stats?.files : undefined;
   const since = known && known.job === latest?.id ? known.since : 0;

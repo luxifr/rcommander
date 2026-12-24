@@ -2,8 +2,8 @@ import { join } from "node:path";
 import express, { type ErrorRequestHandler } from "express";
 import { z } from "zod";
 import { bookmarks, changeBookmark, config, saveConfig } from "./config.ts";
-import { acknowledge, clearHistory, Conflict, enqueue, jobs, plan, recover, revision, stop } from "./jobs.ts";
-import { bookmark, brief, filename, location, source, summarize, transfer, type Place } from "./model.ts";
+import { acknowledge, clearHistory, Conflict, enqueue, jobs, plan, recover, retry, revision, stop } from "./jobs.ts";
+import { bookmark, brief, filename, isFlagged, location, source, summarize, transfer, type Job, type Place } from "./model.ts";
 import { list, remotes, rc, params, startDaemon } from "./rclone.ts";
 
 const app = express();
@@ -23,6 +23,11 @@ async function verify(...places: Place[]) {
     if (!names.has(item.remote)) throw new Conflict(`Unknown remote: ${item.remote}`);
   }
 }
+
+const verifyJobs = (list: Job[]) =>
+  verify(...list.flatMap(({ source, target }) => target ? [source, target] : [source]));
+const selection = (body: unknown) =>
+  new Set(z.object({ ids: z.array(z.string()).min(1) }).parse(body).ids);
 
 app.get("/api/config", (_, res) => res.json(config));
 app.put("/api/config", (req, res) => res.json(saveConfig(req.body)));
@@ -74,13 +79,21 @@ app.get("/api/status", (req, res) => {
 });
 app.get("/api/jobs", (_, res) => res.json(jobs.map(brief).reverse()));
 app.post("/api/jobs/stop", (req, res) => {
-  const { ids } = z.object({ ids: z.array(z.string()).min(1) }).parse(req.body);
-  stop(new Set(ids));
+  stop(selection(req.body));
   res.json(true);
 });
+app.post("/api/jobs/ack", (req, res) => {
+  const ids = selection(req.body);
+  acknowledge(jobs.filter(job => ids.has(job.id) && isFlagged(job)));
+  res.json(true);
+});
+app.post("/api/jobs/retry", async (req, res) => {
+  const ids = selection(req.body);
+  await verifyJobs(jobs.filter(job => ids.has(job.id)));
+  res.status(202).json(retry(ids));
+});
 app.post("/api/jobs/clear", (req, res) => {
-  const { ids } = z.object({ ids: z.array(z.string()).min(1) }).parse(req.body);
-  clearHistory(new Set(ids));
+  clearHistory(selection(req.body));
   res.json(true);
 });
 app.get("/api/jobs/:id", (req, res) => {
@@ -98,16 +111,13 @@ app.post("/api/jobs/:id/:action", async (req, res) => {
   }
   if (req.params.action === "ack") {
     if (job.state !== "failed") throw new Conflict("Only failed jobs can be acknowledged");
-    acknowledge(job);
+    acknowledge([job]);
     res.json(true);
     return;
   }
   if (req.params.action !== "retry") throw new Conflict("Invalid action");
-  if (job.state !== "failed" && job.state !== "stopped") throw new Conflict("Only failed or stopped jobs can be retried");
-  const { source, target, action, id } = job;
-  await verify(source, ...(target ? [target] : []));
-  if (jobs.some(j => j.retryOf === id)) throw new Conflict("Already retried. See latest attempt.");
-  res.status(202).json(enqueue([{ action, source, target, retryOf: id }], job));
+  await verifyJobs([job]);
+  res.status(202).json(retry(new Set([job.id])));
 });
 app.use("/api", (_, res) => res.status(404).json({ error: "Unknown endpoint" }));
 const errors: ErrorRequestHandler = (err, _req, res, _next) => {

@@ -541,3 +541,36 @@ test("polling merges changed files and loads history only while it is open", asy
   await expect.poll(() => sent.length).toBeGreaterThan(polls + 1);
   expect(lists).toBe(1);
 });
+
+test("retry all offers a checklist and acknowledge all clears the flags", async ({ page }) => {
+  await page.setViewportSize({ width: 360, height: 740 });
+  const job = { action: "copy", created: Date.now(), finished: Date.now(), errors: ["broken"] };
+  const make = (id: string, state: string, rest = {}) =>
+    ({ ...job, id, state, source: { remote: "Workspace", path: `${id}.txt`, dir: false }, ...rest });
+  let jobs = [
+    make("again", "failed", { retryOf: "old" }), make("halted", "stopped"), make("broken", "failed"),
+    make("old", "failed", { acknowledged: true }), make("ignored", "failed", { acknowledged: true }), make("fine", "done"),
+  ];
+  const requests: Record<string, string[]> = {};
+  await mockJobs(page, () => jobs);
+  for (const action of ["retry", "ack"]) await page.route(`**/api/jobs/${action}`, route => {
+    requests[action] = route.request().postDataJSON().ids;
+    if (action === "ack") jobs = jobs.map(j => ({ ...j, acknowledged: true }));
+    return route.fulfill({ json: true });
+  });
+  await page.goto("/");
+  await page.locator(".monitor-bar").click();
+  await page.getByRole("button", { name: "Retry all (3)" }).click();
+  const dialog = page.getByRole("dialog");
+  await expect(dialog.getByRole("checkbox")).toHaveCount(3);
+  await dialog.getByLabel(/halted\.txt/).uncheck();
+  expect(await dialog.evaluate(el => el.scrollWidth <= el.clientWidth)).toBe(true);
+  await page.getByRole("button", { name: "Confirm retry (2)" }).click();
+  await expect(dialog).toHaveCount(0);
+  expect(requests.retry).toEqual(["again", "broken"]);
+  await page.locator(".monitor-bar").click();
+  await page.getByRole("button", { name: "Acknowledge all (2)" }).click();
+  await expect(page.locator(".monitor")).toContainText("0 failed");
+  expect(requests.ack).toEqual(["again", "broken"]);
+  await expect(page.getByRole("button", { name: /^Acknowledge all/ })).toHaveCount(0);
+});

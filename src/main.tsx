@@ -8,7 +8,7 @@ import { api, useJobs, useMobile } from "./client";
 import { Pane, usePane } from "./Pane";
 import { Bookmarks, useBookmarks } from "./Bookmarks";
 import { readExplorer, useSaveExplorer } from "./explorerState";
-import { History, Monitor } from "./Monitor";
+import { History, Monitor, RetryAll } from "./Monitor";
 import { SettingsForm } from "./Settings";
 import "./style.css";
 
@@ -16,7 +16,7 @@ const keys = ["Help", "Basket", "View", "Rename", "Copy", "Move", "Mkdir", "Dele
 type Action = typeof keys[number];
 type Modal =
   | { title: "Help" | "Basket" | "Settings" | "History" }
-  | { title: "Clear history" | "Stop all"; jobs: Job[] }
+  | { title: "Clear history" | "Stop all" | "Retry all"; jobs: Job[] }
   | { title: "View"; item: Source }
   | { title: "Mkdir" | "Rename"; place: Place; item?: Source }
   | { title: "Copy" | "Move" | "Delete"; sources: Source[]; destination?: Place; basket: boolean }
@@ -228,6 +228,8 @@ function Commander({ initial, remotes }: { initial: Config; remotes: string[] })
         save={next => submit(async () => setConfig(await api<Config>("config", next, "PUT")))} />}
       {modal.title === "History" && <History feed={feed} retry={job => show({ title: "Retry", job })}
         stop={job => show({ title: "Stop", job })}
+        retryAll={jobs => show({ title: "Retry all", jobs })}
+        ackAll={jobs => submit(() => api("jobs/ack", { ids: jobs.map(j => j.id) }), true)}
         stopAll={jobs => show({ title: "Stop all", jobs })}
         clear={jobs => show({ title: "Clear history", jobs })}
         ack={job => submit(() => api(`jobs/${job.id}/ack`, {}), true)} />}
@@ -301,6 +303,10 @@ function Commander({ initial, remotes }: { initial: Config; remotes: string[] })
               current.mark([]);
             })}>Confirm {modal.title}</button>
         </div>
+      </>}
+      {modal.title === "Retry all" && <>
+        <p>Retry these sources with current settings. {transferWarning} Folder operations recheck the remaining contents.</p>
+        <RetryAll jobs={modal.jobs} busy={busy} submit={ids => submit(() => api("jobs/retry", { ids }))} />
       </>}
       {modal.title === "Stop all" && <>
         <p>Stop {modal.jobs.length} running and queued operations? This includes work queued from other browsers.</p>
