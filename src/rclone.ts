@@ -126,6 +126,7 @@ async function reconcile(files: TransferFile[], job: Job, target: Place, signal:
   return files.filter(file => copied.get(file.name) === file.size);
 }
 
+let revision = 0;
 async function updateFiles(files: Map<string, TransferFile>, job: Job, target: Place, stats: Stats, signal: AbortSignal) {
   const active = new Map(stats.transferring?.map(file => [file.name, file]));
   let done = 0;
@@ -150,9 +151,15 @@ async function updateFiles(files: Map<string, TransferFile>, job: Job, target: P
   for (const file of active.values()) {
     if (!files.has(file.name)) files.set(file.name, { ...file, state: "pending", bytes: 0 });
   }
-  stats.files = Array.from(files.values(), file => {
+  // Map order is stable, so an index refers to the same file on every poll.
+  const previous = job.stats?.files;
+  revision++;
+  stats.files = Array.from(files.values(), (file, i) => {
     const current = active.get(file.name);
-    return current ? { ...current, state: "active" } : file;
+    const next: TransferFile = current ? { ...current, state: "active" } : file;
+    const last = previous?.[i];
+    return last && last.state === next.state && last.bytes === next.bytes && last.size === next.size
+      ? last : { ...next, revision };
   });
   if (stats.files.length) {
     // rclone's totals can still be growing while it walks the source.

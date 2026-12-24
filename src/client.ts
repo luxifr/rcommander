@@ -1,5 +1,5 @@
-import { useEffect, useState } from "react";
-import { type Job } from "./model";
+import { useEffect, useRef, useState } from "react";
+import { type Job, type JobStatus, type TransferFile } from "./model";
 import { playSfx } from "./components/evangelion/sfx";
 
 export async function api<T>(path: string, body?: unknown, method = body === undefined ? "GET" : "POST"): Promise<T> {
@@ -14,18 +14,28 @@ export async function api<T>(path: string, body?: unknown, method = body === und
   return payload;
 }
 
+type Status = JobStatus & { revision: number };
 export function useJobs(interval: number) {
-  const [jobs, setJobs] = useState<Job[]>([]);
+  const [status, setStatus] = useState<Status>({ revision: 0, total: 0, queued: 0, failed: 0 });
   const [offline, setOffline] = useState("");
   const [generation, reload] = useState(0);
+  const known = useRef<{ job: string; since: number; files: Map<string, TransferFile> } | undefined>(undefined);
   useEffect(() => {
     let live = true;
     let timer: number;
     async function poll() {
       try {
-        const data = await api<Job[]>("jobs");
+        const held = known.current;
+        const next = await api<Status>(held ? `status?job=${held.job}&since=${held.since}` : "status");
         if (!live) return;
-        setJobs(data);
+        const { latest, files } = next;
+        if (latest?.stats && files) {
+          const merged = new Map(held?.job === latest.id ? held.files : []);
+          for (const file of files.changed) merged.set(file.name, file);
+          known.current = { job: latest.id, since: files.revision, files: merged };
+          latest.stats.files = [...merged.values()];
+        } else known.current = undefined;
+        setStatus(next);
         setOffline("");
       } catch (err) {
         if (live) setOffline(String(err));
@@ -35,12 +45,25 @@ export function useJobs(interval: number) {
     void poll();
     return () => { live = false; clearTimeout(timer); };
   }, [generation, interval]);
-  const failures = jobs.filter(j => j.state === "failed" && !j.acknowledged);
   useEffect(() => {
-    document.title = `${failures.length ? `(${failures.length} failed) ` : ""}RCommander`;
-    if (failures.length) playSfx("alert");
-  }, [failures.length]);
-  return { jobs, failures, offline, refresh: () => reload(n => n + 1) };
+    document.title = `${status.failed ? `(${status.failed} failed) ` : ""}RCommander`;
+    if (status.failed) playSfx("alert");
+  }, [status.failed]);
+  return { ...status, offline, refresh: () => reload(n => n + 1) };
+}
+
+export function useHistory({ revision, latest, offline }: ReturnType<typeof useJobs>) {
+  const [jobs, setJobs] = useState<Job[]>();
+  const [error, setError] = useState("");
+  useEffect(() => {
+    let live = true;
+    api<Job[]>("jobs").then(list => {
+      if (live) { setJobs(list); setError(""); }
+    }).catch(err => { if (live) setError(String(err)); });
+    return () => { live = false; };
+  }, [revision, offline]);
+  // Live progress comes from the status poll, not from the list.
+  return { jobs: jobs?.map(job => job.id === latest?.id ? latest : job), error };
 }
 
 export function bytes(n: number) {

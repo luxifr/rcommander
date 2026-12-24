@@ -100,10 +100,24 @@ test("stopping ends running and queued jobs, lets the rest continue and allows r
   assert.equal(skipped.state, "stopped");
   assert.equal(skipped.stats, undefined);
   assert.equal(existsSync(join(root, "to/b")), false);
-  await assert.rejects(api(`jobs/${third}/stop`, {}), /already finished/);
+  await assert.rejects(api(`jobs/${third}/stop`, {}), /Already finished/);
   const [retry] = await api(`jobs/${first}/retry`, {});
   assert.equal((await until(retry, finished)).state, "done");
   assert.equal(readFileSync(join(root, "to/a")).length, size);
+});
+
+test("stopping everything never starts a queued job", async t => {
+  const { root, api, until, copy, finished } = await setup(t, 18794);
+  const ids = await copy("a", "b", "c");
+  await until(ids[0], job => job.stats?.bytes);
+  const { revision } = await api("status");
+  await api("jobs/stop", { ids });
+  for (const id of ids) assert.equal((await until(id, finished)).state, "stopped");
+  for (const name of ["a", "b", "c"]) assert.equal(existsSync(join(root, "to", name)), false);
+  const status = await api("status");
+  assert.equal(status.queued, 0);
+  assert.ok(status.revision > revision);
+  await assert.rejects(api("jobs/stop", { ids }), /Already finished/);
 });
 
 test("losing contact with rclone neither fails a live transfer nor starts the next one", async t => {

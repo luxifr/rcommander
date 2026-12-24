@@ -2,8 +2,8 @@ import { join } from "node:path";
 import express, { type ErrorRequestHandler } from "express";
 import { z } from "zod";
 import { bookmarks, changeBookmark, config, saveConfig } from "./config.ts";
-import { acknowledge, clearHistory, Conflict, enqueue, jobs, plan, recover, stop } from "./jobs.ts";
-import { bookmark, filename, location, source, transfer, type Place } from "./model.ts";
+import { acknowledge, clearHistory, Conflict, enqueue, jobs, plan, recover, revision, stop } from "./jobs.ts";
+import { bookmark, brief, filename, location, source, summarize, transfer, type Place } from "./model.ts";
 import { list, remotes, rc, params, startDaemon } from "./rclone.ts";
 
 const app = express();
@@ -68,16 +68,15 @@ app.post("/api/delete", async (req, res) => {
   await verify(...items);
   res.status(202).json(enqueue(items.map(item => ({ action: "delete", source: item }))));
 });
-app.get("/api/jobs", (_, res) => {
-  res.json(jobs.map(({ errors, stats, ...job }) => ({
-    ...job, errors: errors.slice(0, 1),
-    stats: stats && {
-      bytes: stats.bytes, totalBytes: stats.totalBytes, speed: stats.speed,
-      transfers: stats.transfers, totalTransfers: stats.totalTransfers,
-      errors: stats.errors, eta: stats.eta,
-      transferring: stats.transferring, files: stats.files, progressError: stats.progressError,
-    },
-  })).reverse());
+app.get("/api/status", (req, res) => {
+  const known = { job: String(req.query.job), since: Number(req.query.since) || 0 };
+  res.json({ revision, ...summarize([...jobs].reverse(), known) });
+});
+app.get("/api/jobs", (_, res) => res.json(jobs.map(brief).reverse()));
+app.post("/api/jobs/stop", (req, res) => {
+  const { ids } = z.object({ ids: z.array(z.string()).min(1) }).parse(req.body);
+  stop(new Set(ids));
+  res.json(true);
 });
 app.post("/api/jobs/clear", (req, res) => {
   const { ids } = z.object({ ids: z.array(z.string()).min(1) }).parse(req.body);
@@ -93,7 +92,7 @@ app.post("/api/jobs/:id/:action", async (req, res) => {
   const job = jobs.find(j => j.id === req.params.id);
   if (!job) throw new Conflict("Job not found");
   if (req.params.action === "stop") {
-    stop(job);
+    stop(new Set([job.id]));
     res.json(true);
     return;
   }

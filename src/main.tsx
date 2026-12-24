@@ -16,7 +16,7 @@ const keys = ["Help", "Basket", "View", "Rename", "Copy", "Move", "Mkdir", "Dele
 type Action = typeof keys[number];
 type Modal =
   | { title: "Help" | "Basket" | "Settings" | "History" }
-  | { title: "Clear history"; jobs: Job[] }
+  | { title: "Clear history" | "Stop all"; jobs: Job[] }
   | { title: "View"; item: Source }
   | { title: "Mkdir" | "Rename"; place: Place; item?: Source }
   | { title: "Copy" | "Move" | "Delete"; sources: Source[]; destination?: Place; basket: boolean }
@@ -68,7 +68,7 @@ function Commander({ initial, remotes }: { initial: Config; remotes: string[] })
   const dragging = useRef<Source[]>([]);
   const feed = useJobs(opts.pollMs);
   const bookmarks = useBookmarks();
-  const completed = feed.jobs.find(job => job.finished)?.id;
+  const completed = feed.completed;
   const left = usePane(remotes.includes(opts.leftRemote) ? opts.leftRemote : remotes[0] || "",
     opts.showHidden, revision, initial.values.leftRemote, saved?.left);
   const right = usePane(remotes.includes(opts.rightRemote) ? opts.rightRemote : remotes[1] || remotes[0] || "",
@@ -228,6 +228,7 @@ function Commander({ initial, remotes }: { initial: Config; remotes: string[] })
         save={next => submit(async () => setConfig(await api<Config>("config", next, "PUT")))} />}
       {modal.title === "History" && <History feed={feed} retry={job => show({ title: "Retry", job })}
         stop={job => show({ title: "Stop", job })}
+        stopAll={jobs => show({ title: "Stop all", jobs })}
         clear={jobs => show({ title: "Clear history", jobs })}
         ack={job => submit(() => api(`jobs/${job.id}/ack`, {}), true)} />}
       {modal.title === "Clear history" && <>
@@ -299,6 +300,15 @@ function Commander({ initial, remotes }: { initial: Config; remotes: string[] })
               if (modal.basket) setBasket([]);
               current.mark([]);
             })}>Confirm {modal.title}</button>
+        </div>
+      </>}
+      {modal.title === "Stop all" && <>
+        <p>Stop {modal.jobs.length} running and queued operations? This includes work queued from other browsers.</p>
+        <p>Changes already made are kept, including finished files. Each job can be retried from the history.</p>
+        <div className="actions">
+          <button className="eu-btn" disabled={busy} onClick={() => show({ title: "History" })}>Keep going</button>
+          <button className="eu-btn" data-variant="emergency" disabled={busy} onClick={() =>
+            submit(() => api("jobs/stop", { ids: modal.jobs.map(j => j.id) }))}>Confirm stop all</button>
         </div>
       </>}
       {modal.title === "Stop" && <>

@@ -113,6 +113,7 @@ No raw RC listener or arbitrary command endpoint is published.
   **Stop** ends a running or queued job after confirmation. Finished files
   stay where they are, partial ones are left to rclone to clean up, and the
   remaining queue continues. Stopped jobs can be retried from the history.
+  **History (F10) → Stop all** does the same for everything running or queued.
   If contact with rclone is lost mid-job, the monitor says so and keeps
   checking. The next job waits until the outcome is known.
   You can close the browser. Failed jobs stay flagged until acknowledged
@@ -193,7 +194,7 @@ GitHub Actions runs all of these on pull requests and pushes to `main`.
 
 - `sh scripts/check.sh` runs the build, API and browser checks below in one go.
 - `npm run build` type-checks and builds the UI and API.
-- `npm test` exercises the API with temporary local alias remotes on ports 18789–18793,
+- `npm test` exercises the API with temporary local alias remotes on ports 18789–18794,
   including stopping, lost contact with rclone and an unwritable journal.
 - `npx playwright install chromium` then `npm run test:ui` checks browser
   interactions with intercepted API fixtures. Set `CHROMIUM_PATH` to use an

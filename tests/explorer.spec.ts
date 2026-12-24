@@ -1,5 +1,15 @@
-import { expect, test } from "@playwright/test";
-import { address, defaults, type Bookmark, type BookmarkChange } from "../src/model";
+import { expect, test, type Page } from "@playwright/test";
+import { address, defaults, summarize, type Bookmark, type BookmarkChange, type Job } from "../src/model";
+
+// Newest first, like the API. Fixtures only fill in the fields under test.
+async function mockJobs(page: Page, jobs: () => object[]) {
+  await page.route("**/api/jobs", route => route.fulfill({ json: jobs() }));
+  await page.route("**/api/status*", route => {
+    const list = jobs() as Job[];
+    const revision = JSON.stringify(list.map(j => [j.id, j.state, j.stopping, j.acknowledged]));
+    return route.fulfill({ json: { revision, ...summarize(list) } });
+  });
+}
 
 test.beforeEach(async ({ page }) => {
   let bookmarks: Bookmark[] = [];
@@ -26,6 +36,7 @@ test.beforeEach(async ({ page }) => {
         dir: name === "folder", size: 10, modified: "2026-01-01T12:00:00Z",
       })) });
     }
+    if (endpoint === "/api/status") return route.fulfill({ json: { revision: 1, ...summarize([]) } });
     if (endpoint === "/api/jobs" || endpoint === "/api/transfer") return route.fulfill({ json: [] });
     return route.abort();
   });
@@ -229,7 +240,7 @@ test("clear history requires confirmation and excludes active and newly finished
   const job = { source, action: "copy", created: Date.now(), errors: [] };
   let jobs = ["done", "failed", "running", "queued"].map(state => ({ ...job, id: state, state }));
   const requests: string[][] = [];
-  await page.route("**/api/jobs", route => route.fulfill({ json: jobs }));
+  await mockJobs(page, () => jobs);
   await page.route("**/api/jobs/clear", route => {
     const { ids } = route.request().postDataJSON();
     requests.push(ids);
@@ -281,7 +292,7 @@ test("long paths truncate inside the transfer monitor and wrap in history", asyn
   const source = { remote: "Workspace", path, dir: false };
   const job = { id: "long", state: "running", action: "copy", source,
     target: { ...source, remote: "Archive" }, created: Date.now(), errors: [] };
-  await page.route("**/api/jobs", route => route.fulfill({ json: [job] }));
+  await mockJobs(page, () => [job]);
   await page.goto("/");
   const monitor = page.locator(".monitor");
   const label = monitor.locator(".job-info span");
@@ -319,7 +330,7 @@ test("parallel file bars align with the total and expose independent progress an
   const stats = { bytes: 250, totalBytes: 500, transfers: 0, totalTransfers: 3, speed: 10, eta: 25,
     files, transferring: [files[0], files[2]] };
   const job = { id: "batch", source, state: "running", action: "copy", created: Date.now(), stats, errors: [] };
-  await page.route("**/api/jobs", route => route.fulfill({ json: [job] }));
+  await mockJobs(page, () => [job]);
   await page.goto("/");
   const monitor = page.locator(".monitor");
   const total = monitor.getByRole("progressbar", { name: "Transfer progress" });
@@ -378,7 +389,7 @@ test("a full row of active transfers fits on mobile even with unknown and tiny s
   const job = { id: "full", state: "running", action: "copy", created: Date.now(), errors: [],
     source: { remote: "Workspace", path: "folder", dir: true },
     stats: { bytes: 0, totalBytes: 1e10, transfers: 0, totalTransfers: 64, speed: 0, eta: null, transferring } };
-  await page.route("**/api/jobs", route => route.fulfill({ json: [job] }));
+  await mockJobs(page, () => [job]);
   await page.goto("/");
   const row = page.locator(".monitor .file-progress");
   await expect(row.getByRole("progressbar")).toHaveCount(64);
@@ -396,7 +407,7 @@ test("a large manifest stays proportional between waves of active files", async 
   const job = { id: "many", state: "running", action: "copy", created: Date.now(), errors: [],
     source: { remote: "Workspace", path: "folder", dir: true },
     stats: { bytes: 1e9, totalBytes: 1e9 + 999, transfers: 1, totalTransfers: 1000, speed: 0, eta: null, files } };
-  await page.route("**/api/jobs", route => route.fulfill({ json: [job] }));
+  await mockJobs(page, () => [job]);
   await page.goto("/");
   const row = page.locator(".monitor .file-progress");
   await expect(row.locator(".eu-prog-track")).toHaveCount(1000);
@@ -411,7 +422,7 @@ test("transfer ETA includes each relevant unit and omits unknown estimates", asy
     source: { remote: "Workspace", path: "file.txt", dir: false },
     stats: { bytes: 1, totalBytes: 100, transfers: 0, totalTransfers: 1, speed: 1, eta },
   }));
-  await page.route("**/api/jobs", route => route.fulfill({ json: jobs }));
+  await mockJobs(page, () => jobs);
   await page.goto("/");
   await expect(page.locator(".monitor .readout")).toContainText("ETA 59s");
   await page.locator(".monitor").click();
@@ -429,7 +440,7 @@ test("running progress and unreviewed failure remain visible together", async ({
     created: Date.now() - 7200000, errors: ["Existing file differs: one.txt", "Failed: two.txt"] };
   const running = { ...failed, id: "now", state: "running", errors: [],
     stats: { bytes: 10, totalBytes: 100, transfers: 1, totalTransfers: 4, speed: 10, eta: 9 } };
-  await page.route("**/api/jobs", route => route.fulfill({ json: [running, failed] }));
+  await mockJobs(page, () => [running, failed]);
   await page.route("**/api/jobs/last", route => route.fulfill({ json: failed }));
   await page.route("**/api/jobs/last/retry", route => route.fulfill({ json: ["next"] }));
   await page.goto("/");
@@ -449,7 +460,7 @@ test("stop asks for confirmation from the monitor and stopped jobs offer retry",
     source: { remote: "Workspace", path: "one.txt", dir: false }, target: { remote: "Archive", path: "one.txt" } };
   let current: object = job;
   let stops = 0;
-  await page.route("**/api/jobs", route => route.fulfill({ json: [current] }));
+  await mockJobs(page, () => [current]);
   await page.route("**/api/jobs/now/stop", route => {
     stops++;
     current = { ...job, stopping: true };
@@ -473,4 +484,60 @@ test("stop asks for confirmation from the monitor and stopped jobs offer retry",
   await page.getByText("History (1)").click();
   await expect(page.getByRole("button", { name: "Retry" })).toBeVisible();
   await expect(page.getByText("Acknowledge")).toHaveCount(0);
+});
+
+test("stop all confirms, sends every active job and leaves finished ones alone", async ({ page }) => {
+  const job = { action: "copy", created: Date.now(), errors: [],
+    source: { remote: "Workspace", path: "one.txt", dir: false } };
+  let jobs = ["queued", "queued", "running", "done"].map((state, i) => ({ ...job, id: String(i), state }));
+  const requests: string[][] = [];
+  await mockJobs(page, () => jobs);
+  await page.route("**/api/jobs/stop", route => {
+    requests.push(route.request().postDataJSON().ids);
+    jobs = jobs.map(j => j.state === "done" ? j : { ...j, state: "stopped" });
+    return route.fulfill({ json: true });
+  });
+  await page.goto("/");
+  await page.getByText("History (4)").click();
+  await page.getByRole("button", { name: "Stop all (3)" }).click();
+  await page.getByRole("button", { name: "Keep going" }).click();
+  expect(requests).toEqual([]);
+  await page.getByRole("button", { name: "Stop all (3)" }).click();
+  await page.getByRole("button", { name: "Confirm stop all" }).click();
+  await expect(page.locator(".monitor")).toContainText("0 queued");
+  expect(requests).toEqual([["0", "1", "2"]]);
+  await page.getByText("History (4)").click();
+  await expect(page.getByRole("button", { name: /^Stop all/ })).toHaveCount(0);
+});
+
+test("polling merges changed files and loads history only while it is open", async ({ page }) => {
+  const file = (name: string, bytes: number, state: string, revision: number) => ({ name, size: 100, bytes, state, revision });
+  let files = [file("a", 0, "pending", 1), file("b", 50, "active", 1)];
+  const job = () => ({ id: "live", state: "running", action: "copy", created: Date.now(), errors: [],
+    source: { remote: "Workspace", path: "folder", dir: true },
+    stats: { bytes: 50, totalBytes: 200, transfers: 0, totalTransfers: 2, speed: 1, eta: 1, files } });
+  const sent: (string[] | undefined)[] = [];
+  let lists = 0;
+  await page.route("**/api/jobs", route => { lists++; return route.fulfill({ json: [job()] }); });
+  await page.route("**/api/status*", route => {
+    const query = new URL(route.request().url()).searchParams;
+    const status = summarize([job() as Job], { job: query.get("job") ?? "", since: Number(query.get("since")) });
+    sent.push(status.files?.changed.map(f => f.name));
+    return route.fulfill({ json: { revision: 1, ...status } });
+  });
+  await page.goto("/");
+  const bar = (name: string) => page.locator(".monitor").getByRole("progressbar", { name, exact: true });
+  await expect(bar("b")).toHaveAttribute("aria-valuenow", "50");
+  files = [files[0], file("b", 80, "active", 2)];
+  await expect(bar("b")).toHaveAttribute("aria-valuenow", "80");
+  await expect(bar("a")).toHaveAttribute("aria-valuenow", "0");
+  await expect.poll(() => sent.at(-1)).toEqual([]);
+  expect(sent[0]).toEqual(["a", "b"]);
+  expect(sent).toContainEqual(["b"]);
+  expect(lists).toBe(0);
+  await page.getByText("History (1)").click();
+  await expect(page.getByRole("dialog").getByRole("progressbar", { name: "b", exact: true })).toHaveAttribute("aria-valuenow", "80");
+  const polls = sent.length;
+  await expect.poll(() => sent.length).toBeGreaterThan(polls + 1);
+  expect(lists).toBe(1);
 });

@@ -2,17 +2,23 @@ import { existsSync, readFileSync } from "node:fs";
 import { join as diskPath } from "node:path";
 import { randomUUID } from "node:crypto";
 import { atomicWrite, config, data } from "./config.ts";
-import { address, basename, join, type Job, type Place, type Transfer } from "./model.ts";
+import { address, basename, isActive, join, type Job, type Place, type Transfer } from "./model.ts";
 import { execute } from "./rclone.ts";
 
 const journal = diskPath(data, "jobs.json");
 export let jobs: Job[] = existsSync(journal) ? JSON.parse(readFileSync(journal, "utf8")) : [];
-const save = (records = jobs) => atomicWrite(journal, JSON.stringify(records, (key, value) =>
-  key === "files" || key === "transferring" ? undefined : value));
+// Tells clients when to refetch the history. Starting from the clock keeps it
+// from repeating after a restart.
+export let revision = Date.now();
+function save(records = jobs) {
+  revision++;
+  atomicWrite(journal, JSON.stringify(records, (key, value) =>
+    key === "files" || key === "transferring" ? undefined : value));
+}
 export class Conflict extends Error {}
 
 export function clearHistory(ids: Set<string>) {
-  const kept = jobs.filter(job => !ids.has(job.id) || job.state === "queued" || job.state === "running");
+  const kept = jobs.filter(job => !ids.has(job.id) || isActive(job));
   save(kept);
   jobs = kept;
 }
@@ -83,21 +89,32 @@ async function drain() {
   running = undefined;
 }
 
-export function stop(job: Job) {
-  if (job.state === "running") {
-    job.stopping = true;
-    running?.abort();
-  } else if (job.state === "queued") {
+export function stop(ids: Set<string>) {
+  const active = jobs.filter(job => ids.has(job.id) && isActive(job));
+  if (!active.length) throw new Conflict("Already finished");
+  const queued = active.filter(job => job.state === "queued");
+  // Settle the queue in this same tick, before the drain can pick from it.
+  for (const job of active) {
+    if (job.state === "running") {
+      job.stopping = true;
+      running?.abort();
+      revision++;
+    }
+  }
+  if (!queued.length) return;
+  for (const job of queued) {
     job.state = "stopped";
     job.finished = Date.now();
-    try {
-      save();
-    } catch (err) {
+  }
+  try {
+    save();
+  } catch (err) {
+    for (const job of queued) {
       job.state = "queued";
       delete job.finished;
-      throw err;
     }
-  } else throw new Conflict("Job already finished");
+    throw err;
+  }
 }
 
 export function enqueue(requests: Request[], previous?: Job) {

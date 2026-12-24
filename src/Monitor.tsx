@@ -3,8 +3,8 @@ import { createTooltipController, Tooltip, TooltipContent, TooltipTrigger } from
 import { useOverflowTooltip } from "./OverflowTooltip";
 import { Activity, AlertTriangle, Check, ChevronDown, ChevronUp, RotateCw, Square, Trash2 } from "lucide-react";
 import { EvaProgress } from "./components/evangelion/progress";
-import { address, type Job, type TransferFile } from "./model";
-import { api, bytes, formatEta, type useJobs } from "./client";
+import { address, isActive, type Job, type TransferFile } from "./model";
+import { api, bytes, formatEta, useHistory, type useJobs } from "./client";
 
 type Feed = ReturnType<typeof useJobs>;
 function transferRoute(job: Job) {
@@ -84,18 +84,15 @@ function JobLine({ job, stop, tooltip }: { job: Job; stop: (job: Job) => void; t
 
 export function Monitor({ feed, expand, stop }: { feed: Feed; expand: () => void; stop: (job: Job) => void }) {
   const tooltip = useOverflowTooltip();
-  const { jobs, failures, offline } = feed;
-  const active = jobs.find(j => j.state === "running");
-  const queued = jobs.filter(j => j.state === "queued").length;
-  const latest = active || failures[0] || jobs[0];
+  const { total, queued, failed, latest, offline } = feed;
   return <>
     <div className="monitor" onClick={expand}>
       <button className="monitor-bar" aria-keyshortcuts="F10">
         <strong><Activity /> Transfers</strong>
-        {offline ? <b className="alarm">Offline · stale status</b> : <b className="mint">{active ? "Running" : "Idle"}</b>}
+        {offline ? <b className="alarm">Offline · stale status</b> : <b className="mint">{latest?.state === "running" ? "Running" : "Idle"}</b>}
         <span>{queued} queued</span>
-        <span className={failures.length ? "alarm" : ""}>{failures.length > 0 && <AlertTriangle />}{failures.length} failed</span>
-        <span className="history">History ({jobs.length}) <ChevronUp /></span>
+        <span className={failed ? "alarm" : ""}>{failed > 0 && <AlertTriangle />}{failed} failed</span>
+        <span className="history">History ({total}) <ChevronUp /></span>
       </button>
       {offline && <div className="problem">{offline}</div>}
       {latest && <JobLine job={latest} stop={stop} tooltip={tooltip} />}
@@ -114,21 +111,31 @@ function Report({ id }: { id: string }) {
   </details>;
 }
 
-export function History({ feed, retry, ack, clear, stop }: {
+const page = 100;
+export function History({ feed, retry, ack, clear, stop, stopAll }: {
   feed: Feed; stop: (job: Job) => void; retry: (job: Job) => void; ack: (job: Job) => void; clear: (jobs: Job[]) => void;
+  stopAll: (jobs: Job[]) => void;
 }) {
   const [failedOnly, filter] = useState(false);
-  const retried = new Set(feed.jobs.map(j => j.retryOf));
-  const finished = feed.jobs.filter(j => j.state !== "queued" && j.state !== "running");
+  const [limit, setLimit] = useState(page);
+  const { jobs = [], error } = useHistory(feed);
+  const retried = new Set(jobs.map(j => j.retryOf));
+  const finished = jobs.filter(j => !isActive(j));
+  const active = jobs.filter(isActive);
+  const shown = jobs.filter(j => !failedOnly || j.state === "failed");
   return <>
     <div className="history-tools">
       <label className="check"><input type="checkbox" checked={failedOnly} onChange={e => filter(e.target.checked)} /> Failures only</label>
+      {active.length > 1 && <button className="eu-btn" disabled={!!feed.offline} onClick={() => stopAll(active)}>
+        <Square /> Stop all ({active.length})
+      </button>}
       <button className="eu-btn" disabled={!finished.length || !!feed.offline} onClick={() => clear(finished)}>
         <Trash2 /> Clear history
       </button>
     </div>
-    {!feed.jobs.length && <p>No operations yet.</p>}
-    {feed.jobs.filter(j => !failedOnly || j.state === "failed").map(job => <article key={job.id}>
+    {error && <div className="problem">{error}</div>}
+    {!jobs.length && !error && <p>{feed.total ? "Loading…" : "No operations yet."}</p>}
+    {shown.slice(0, limit).map(job => <article key={job.id}>
       <JobLine job={job} stop={stop} />
       {(job.state === "failed" || job.state === "stopped") && <>
         {!!job.errors.length && <Report id={job.id} />}
@@ -138,5 +145,8 @@ export function History({ feed, retry, ack, clear, stop }: {
         </div>
       </>}
     </article>)}
+    {shown.length > limit && <div className="actions">
+      <button className="eu-btn" onClick={() => setLimit(limit + page)}>Show older ({shown.length - limit})</button>
+    </div>}
   </>;
 }
