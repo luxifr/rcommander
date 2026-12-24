@@ -22,6 +22,7 @@ export function usePane(remote: string, hidden: boolean, revision: number, start
   const [filter, filterBy] = useState(saved?.filter ?? "");
   const [sort, setSort] = useState<PaneView["sort"]>(saved?.sort ?? { column: "name", sign: 1 });
   const [version, bump] = useState(0);
+  const [steps, step] = useState(0);
   const list = useRef<HTMLDivElement>(null);
   const search = useRef<HTMLInputElement>(null);
   const scrollTop = useRef(saved?.scrollTop ?? 0);
@@ -70,7 +71,9 @@ export function usePane(remote: string, hidden: boolean, revision: number, start
     mark(old => old.includes(file.path) ? old.filter(p => p !== file.path) : [...old, file.path]);
   }
   return {
-    place, rows, current, sources, selected, marks, toggle, mark, index, point,
+    place, rows, current, sources, selected, marks, toggle, mark, index, point, steps,
+    // Scrolls to the cursor even if it was already on that row.
+    moveTo: (row: number) => { point(row); step(n => n + 1); },
     filter, filterBy, sort, setSort, loading, error, list, search, go, snapshot, scrollTop,
     up: () => go(place.path.split("/").slice(0, -1).join("/")),
     refresh: () => bump(n => n + 1),
@@ -113,18 +116,18 @@ export function Pane({ pane: p, label, active, activate, remotes, mobile, basket
     if (crumbs.current) crumbs.current.scrollLeft = crumbs.current.scrollWidth;
   }, [p.place]);
   const view = useVirtualRows(p.list, p.rows.length);
-  const previousView = useRef<{ place: Place; cursor?: string } | undefined>(undefined);
+  const previousView = useRef<{ place: Place; cursor?: string; steps: number } | undefined>(undefined);
   useLayoutEffect(() => {
     if (p.loading || p.error || !p.list.current) return;
     const previous = previousView.current;
-    previousView.current = { place: p.place, cursor: p.current?.path };
+    previousView.current = { place: p.place, cursor: p.current?.path, steps: p.steps };
     if (!previous) {
       p.list.current.scrollTop = p.scrollTop.current;
       view.update();
-    } else if (previous.place !== p.place || previous.cursor !== p.current?.path) {
+    } else if (previous.place !== p.place || previous.cursor !== p.current?.path || previous.steps !== p.steps) {
       view.reveal(p.index);
     }
-  }, [p.loading, p.error, p.place, p.current?.path]);
+  }, [p.loading, p.error, p.place, p.current?.path, p.steps]);
   const parts = p.place.path.split("/").filter(Boolean);
   const folders = p.rows.filter(f => f.dir).length;
   const basketPaths = new Set(basket.map(address));
@@ -192,6 +195,8 @@ export function Pane({ pane: p, label, active, activate, remotes, mobile, basket
             e.dataTransfer.setData("application/x-rcommander", address(f));
             e.dataTransfer.effectAllowed = "copyMove";
             drag(marked ? p.selected : [f]);
+            p.point(i);
+            if (!marked) p.mark([f.path]);
           }} onDragEnd={() => drag([])}>
           <button aria-label={`${mobile ? "Basket" : "Mark"} ${f.name}`} aria-pressed={marked} tabIndex={-1}
             onClick={() => { p.point(i); if (mobile) toggleBasket(f); else p.toggle(f); }}>

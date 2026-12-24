@@ -38,7 +38,9 @@ export function useVirtualRows(list: RefObject<HTMLDivElement | null>, count: nu
     if (!now) return;
     const above = index * now.row - now.scrolled;
     const below = above + now.row - now.visible;
-    if (above < 0) list.current!.scrollTop += above;
+    // Going to the first row also brings back the parent entry above it.
+    if (index === 0) list.current!.scrollTop = 0;
+    else if (above < 0) list.current!.scrollTop += above;
     else if (below > 0) list.current!.scrollTop += below;
     update();
   }

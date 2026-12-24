@@ -657,3 +657,41 @@ for (const width of [1395, 390]) test(`a large folder renders few rows but navig
   await expect(row("item-499")).toBeInViewport();
   await expect(pane.locator(".file")).toHaveCount(11);
 });
+
+test("Home and End scroll back when the cursor is already there", async ({ page }) => {
+  await page.route("**/api/list", route => {
+    const { remote, path } = route.request().postDataJSON();
+    return route.fulfill({ json: Array.from({ length: 200 }, (_, i) => ({
+      remote, path: `${path ? `${path}/` : ""}item-${i}`, name: `item-${i}`, dir: !path, size: 1, modified: "",
+    })) });
+  });
+  await page.goto("/");
+  const pane = page.getByRole("region", { name: "Pane A" });
+  const list = pane.getByLabel("Files A");
+  await pane.getByRole("button", { name: "item-0", exact: true }).dblclick();
+  await expect(pane.locator(".parent")).toBeInViewport();
+  const top = () => list.evaluate(el => el.scrollTop);
+  await list.evaluate(el => { el.scrollTop = 2000; });
+  await page.keyboard.press("Home");
+  await expect.poll(top).toBe(0);
+  await page.keyboard.press("End");
+  await expect.poll(top).toBeGreaterThan(2000);
+  const end = await top();
+  await list.evaluate(el => { el.scrollTop = 0; });
+  await page.keyboard.press("End");
+  await expect.poll(top).toBe(end);
+});
+
+test("dragging an unmarked item selects it instead of the previous marks", async ({ page }) => {
+  await page.goto("/");
+  const a = page.getByRole("region", { name: "Pane A" });
+  await a.getByLabel("Mark one.txt").click();
+  await a.getByRole("button", { name: "two.txt", exact: true }).dragTo(page.getByLabel("Files B"));
+  const dialog = page.getByRole("dialog", { name: "Copy" });
+  await expect(dialog).toContainText("Workspace:two.txt");
+  await expect(dialog).not.toContainText("Workspace:one.txt");
+  await dialog.getByRole("button", { name: "Cancel" }).click();
+  await expect(a.getByLabel("Mark two.txt")).toHaveAttribute("aria-pressed", "true");
+  await expect(a.getByLabel("Mark one.txt")).toHaveAttribute("aria-pressed", "false");
+  await expect(a.locator(".cursor")).toContainText("two.txt");
+});

@@ -165,7 +165,7 @@ function Commander({ initial, remotes }: { initial: Config; remotes: string[] })
         const i = current.index;
         const steps: Record<string, number> = { ArrowDown: i + 1, ArrowUp: i - 1, PageDown: i + 10, PageUp: i - 10, Home: 0, End: current.rows.length - 1 };
         if (Object.hasOwn(steps, e.key)) {
-          current.point(Math.max(0, Math.min(current.rows.length - 1, steps[e.key])));
+          current.moveTo(Math.max(0, Math.min(current.rows.length - 1, steps[e.key])));
           current.list.current?.focus();
         } else if (e.key === "Enter") {
           if (e.target instanceof HTMLButtonElement && !e.target.closest(".listing")) return;
