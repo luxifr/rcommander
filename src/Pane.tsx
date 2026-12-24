@@ -7,6 +7,7 @@ import {
 import { address, type Entry, type Place, type Source } from "./model";
 import { TooltipTrigger } from "@ui-sdk/react/tooltip";
 import { useOverflowTooltip } from "./OverflowTooltip";
+import { useVirtualRows } from "./virtualRows";
 import { api, bytes } from "./client";
 import type { PaneView } from "./explorerState";
 
@@ -54,7 +55,8 @@ export function usePane(remote: string, hidden: boolean, revision: number, start
   const snapshot = useCallback(() => ({
     startup, place, marked, filter, sort, cursor: cursorPath, scrollTop: scrollTop.current,
   }), [startup, place, marked, filter, sort, cursorPath]);
-  const selected = rows.filter(f => marked.includes(f.path));
+  const marks = useMemo(() => new Set(marked), [marked]);
+  const selected = useMemo(() => rows.filter(f => marks.has(f.path)), [rows, marks]);
   const sources = selected.length ? selected : current ? [current] : [];
   function go(path: string, nextRemote = place.remote) {
     const prefix = path ? `${path}/` : "";
@@ -68,7 +70,7 @@ export function usePane(remote: string, hidden: boolean, revision: number, start
     mark(old => old.includes(file.path) ? old.filter(p => p !== file.path) : [...old, file.path]);
   }
   return {
-    place, rows, current, sources, selected, marked, toggle, mark, index, point,
+    place, rows, current, sources, selected, marks, toggle, mark, index, point,
     filter, filterBy, sort, setSort, loading, error, list, search, go, snapshot, scrollTop,
     up: () => go(place.path.split("/").slice(0, -1).join("/")),
     refresh: () => bump(n => n + 1),
@@ -110,6 +112,7 @@ export function Pane({ pane: p, label, active, activate, remotes, mobile, basket
   useLayoutEffect(() => {
     if (crumbs.current) crumbs.current.scrollLeft = crumbs.current.scrollWidth;
   }, [p.place]);
+  const view = useVirtualRows(p.list, p.rows.length);
   const previousView = useRef<{ place: Place; cursor?: string } | undefined>(undefined);
   useLayoutEffect(() => {
     if (p.loading || p.error || !p.list.current) return;
@@ -117,8 +120,9 @@ export function Pane({ pane: p, label, active, activate, remotes, mobile, basket
     previousView.current = { place: p.place, cursor: p.current?.path };
     if (!previous) {
       p.list.current.scrollTop = p.scrollTop.current;
+      view.update();
     } else if (previous.place !== p.place || previous.cursor !== p.current?.path) {
-      p.list.current.querySelector(".cursor")?.scrollIntoView({ block: "nearest" });
+      view.reveal(p.index);
     }
   }, [p.loading, p.error, p.place, p.current?.path]);
   const parts = p.place.path.split("/").filter(Boolean);
@@ -172,6 +176,7 @@ export function Pane({ pane: p, label, active, activate, remotes, mobile, basket
         }}>{column}{p.sort.column === column && (p.sort.sign === 1 ? <ArrowUp /> : <ArrowDown />)}</button>)}
     </div>
     <div className="listing" ref={p.list} tabIndex={0} aria-label={`Files ${label}`} onScroll={e => {
+      view.update();
       if (p.error || (p.loading && !p.rows.length) || p.scrollTop.current === e.currentTarget.scrollTop) return;
       p.scrollTop.current = e.currentTarget.scrollTop;
       saveScroll();
@@ -179,9 +184,10 @@ export function Pane({ pane: p, label, active, activate, remotes, mobile, basket
       {p.place.path && <button className="parent" onClick={p.up}><ArrowUpLeft /> ..</button>}
       {p.error ? <div className="message alarm">{p.error}<button className="eu-btn" onClick={p.refresh}>Retry</button></div>
         : !p.rows.length && <div className="message">{p.loading ? "Reading remote…" : p.filter ? "No matches" : "Empty directory"}</div>}
-      {p.rows.map((f, i) => {
-        const marked = mobile ? basketPaths.has(address(f)) : p.marked.includes(f.path);
-        return <div key={f.path} className={`grid file ${marked ? "marked" : ""} ${p.index === i ? "cursor" : ""}`}
+      <div className="rows" ref={view.body} style={view.style}>{p.rows.slice(view.first, view.last).map((f, offset) => {
+        const i = view.first + offset;
+        const marked = mobile ? basketPaths.has(address(f)) : p.marks.has(f.path);
+        return <div key={f.path} className={`grid file ${i % 2 ? "even" : ""} ${marked ? "marked" : ""} ${p.index === i ? "cursor" : ""}`}
           draggable={!mobile} onDragStart={e => {
             e.dataTransfer.setData("application/x-rcommander", address(f));
             e.dataTransfer.effectAllowed = "copyMove";
@@ -203,7 +209,7 @@ export function Pane({ pane: p, label, active, activate, remotes, mobile, basket
           <span>{f.dir ? "<DIR>" : bytes(f.size)}</span>
           <time dateTime={f.modified}>{f.modified?.slice(0, 16).replace("T", " ")}</time>
         </div>;
-      })}
+      })}</div>
     </div>
     {tooltip.content}
     <footer className="summary">
