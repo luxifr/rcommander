@@ -51,6 +51,13 @@ first. The scan writes an SBOM and JSON reports under `.data/image-scan/`; it
 needs network access to download Trivy's vulnerability database. Findings are
 report-only, with no license or vulnerability thresholds enforced.
 
+To list available updates for npm packages, rclone, Trivy, GitHub Actions and
+Node without changing anything:
+
+```sh
+sh scripts/check-updates.sh
+```
+
 Third-party license information is in [the notice
 index](../THIRD-PARTY-NOTICES.md).
 
