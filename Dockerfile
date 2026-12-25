@@ -1,6 +1,6 @@
 FROM rclone/rclone:1.76.1 AS rclone
 
-FROM node:22-alpine AS build
+FROM node:26-alpine AS build
 WORKDIR /app
 COPY package*.json ./
 RUN npm ci
@@ -9,7 +9,7 @@ COPY public ./public
 COPY index.html tsconfig*.json vite.config.ts ./
 RUN npm run build && npm prune --omit=dev
 
-FROM node:22-alpine
+FROM node:26-alpine
 WORKDIR /app
 COPY --from=rclone /usr/local/bin/rclone /usr/local/bin/rclone
 COPY --from=build /app/node_modules ./node_modules
