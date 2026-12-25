@@ -54,3 +54,14 @@ report-only, with no license or vulnerability thresholds enforced.
 
 Third-party license information is in
 [the notice index](../THIRD-PARTY-NOTICES.md).
+
+## Screenshots
+
+After a visible UI change, regenerate the README images with:
+
+```sh
+node scripts/screenshots.mjs
+```
+
+It uses made-up files and needs Chromium, but not rclone or a running server.
+Set `CHROMIUM_PATH` to use an existing browser.

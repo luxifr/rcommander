@@ -1,6 +1,12 @@
 # RCommander
 
-A two-pane web file manager based on [rclone](https://rclone.org/).
+A two-pane web client for [rclone](https://rclone.org/), built on [Evangelion
+UI](https://www.ff.bio/ui/evangelion).
+
+<p>
+  <img src="docs/images/desktop.png" width="75%" alt="Desktop: two panes side by side with three marked files and a folder copy in progress below">
+  <img src="docs/images/mobile.png" width="21.6%" alt="Phone: one pane with two items in the basket and the same copy in progress">
+</p>
 
 ## Run with Docker
 
