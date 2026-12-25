@@ -1,0 +1,80 @@
+name: Publish Docker image
+
+on:
+  push:
+    tags:
+      - 'v*.*.*'
+
+permissions:
+  contents: read
+
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+
+      - name: Validate version tag
+        id: version
+        shell: bash
+        run: |
+          tag="$GITHUB_REF_NAME"
+          if [[ ! "$tag" =~ ^v(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)$ ]]; then
+            echo "Expected a stable SemVer tag such as v1.2.3; got: $tag" >&2
+            exit 1
+          fi
+
+          version="${tag#v}"
+          major="${version%%.*}"
+          echo "tag=$tag" >> "$GITHUB_OUTPUT"
+          echo "major=v$major" >> "$GITHUB_OUTPUT"
+
+      - name: Check whether the tagged commit is on main
+        id: main
+        shell: bash
+        run: |
+          git fetch --no-tags origin main
+          if git merge-base --is-ancestor "$GITHUB_SHA" FETCH_HEAD; then
+            echo "on_main=true" >> "$GITHUB_OUTPUT"
+          else
+            status=$?
+            if [[ "$status" -ne 1 ]]; then
+              exit "$status"
+            fi
+            echo "on_main=false" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Log in to Docker Hub
+        env:
+          DOCKERHUB_USERNAME: ${{ secrets.DOCKERHUB_USERNAME }}
+          DOCKERHUB_TOKEN: ${{ secrets.DOCKERHUB_TOKEN }}
+        run: echo "$DOCKERHUB_TOKEN" | docker login --username "$DOCKERHUB_USERNAME" --password-stdin
+
+      - name: Build and publish image
+        env:
+          DOCKERHUB_IMAGE: ${{ vars.DOCKERHUB_IMAGE }}
+          TAG: ${{ steps.version.outputs.tag }}
+          MAJOR_TAG: ${{ steps.version.outputs.major }}
+          ON_MAIN: ${{ steps.main.outputs.on_main }}
+        shell: bash
+        run: |
+          if [[ -z "$DOCKERHUB_IMAGE" ]]; then
+            echo "Set the DOCKERHUB_IMAGE Actions variable to <namespace>/<repository>." >&2
+            exit 1
+          fi
+
+          image="docker.io/${DOCKERHUB_IMAGE,,}"
+          docker build --tag "$image:$TAG" .
+
+          if [[ "$ON_MAIN" == "true" ]]; then
+            docker tag "$image:$TAG" "$image:$MAJOR_TAG"
+            docker tag "$image:$TAG" "$image:latest"
+          fi
+
+          docker push "$image:$TAG"
+          if [[ "$ON_MAIN" == "true" ]]; then
+            docker push "$image:$MAJOR_TAG"
+            docker push "$image:latest"
+          fi

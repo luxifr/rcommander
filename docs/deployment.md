@@ -8,6 +8,24 @@ in `/data`. Mount `/data` persistently, and use a separate data directory for
 each server instance. Allow writes to the config mount if rclone needs to
 refresh credentials.
 
+### Publishing releases to Docker Hub
+
+The GitHub Actions workflow publishes stable SemVer tags such as `v1.2.3` to
+Docker Hub as `<namespace>/rcommander:v1.2.3`. For commits reachable from
+`main`, it also publishes `:v1` and `:latest`; other tagged commits get only
+their version-specific tag.
+
+To configure publishing:
+
+1. Create the `rcommander` repository in your Docker Hub namespace.
+2. In the GitHub repository's **Settings → Secrets and variables → Actions**,
+   add the `DOCKERHUB_USERNAME` and `DOCKERHUB_TOKEN` secrets. Use a Docker Hub
+   access token, not your account password.
+3. Add the `DOCKERHUB_IMAGE` repository variable with the value
+   `<namespace>/rcommander` (for example, `your-user/rcommander`).
+4. Push a stable version tag, for example `git tag v1.2.3 && git push origin
+   v1.2.3`.
+
 The image defaults to `HOST=0.0.0.0`, `PORT=8787`,
 `RCLONE_CONFIG=/config/rclone.conf`, and `RCMD_DATA=/data`. Outside Docker, the
 server defaults to `127.0.0.1:8787` and rclone's normal config discovery.
