@@ -45,3 +45,9 @@ controls and shortcuts.
 - [Configuration](docs/configuration.md)
 - [Development and tests](docs/development.md)
 - [Third-party notices](THIRD-PARTY-NOTICES.md)
+
+## License
+
+RCommander's original code is licensed under the MIT License; see [LICENSE](LICENSE).
+Third-party components retain their respective licenses; see
+[THIRD-PARTY-NOTICES.md](THIRD-PARTY-NOTICES.md).
