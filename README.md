@@ -35,6 +35,10 @@ screens, use the basket to collect sources across folders and remotes. Transfer
 progress and history are available in the app; its Help panel explains the
 controls and shortcuts.
 
+## Feature Requests / Bug Reports
+
+Feel free to open issues for bug reports and feature requests.
+
 ## More information
 
 - [Using RCommander](docs/usage.md)
@@ -45,6 +49,6 @@ controls and shortcuts.
 
 ## License
 
-RCommander's original code is licensed under the MIT License; see [LICENSE](LICENSE).
-Third-party components retain their respective licenses; see
-[THIRD-PARTY-NOTICES.md](THIRD-PARTY-NOTICES.md).
+RCommander's original code is licensed under the MIT License; see
+[LICENSE](LICENSE).  Third-party components retain their respective licenses;
+see [THIRD-PARTY-NOTICES.md](THIRD-PARTY-NOTICES.md).
