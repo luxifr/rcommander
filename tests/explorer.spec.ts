@@ -1,4 +1,4 @@
-import { expect, test, type Page } from "@playwright/test";
+import { expect, test, type Locator, type Page } from "@playwright/test";
 import { address, defaults, summarize, type Bookmark, type BookmarkChange, type Job } from "../src/model";
 
 // Newest first, like the API. Fixtures only fill in the fields under test.
@@ -11,7 +11,7 @@ async function mockJobs(page: Page, jobs: () => object[]) {
   });
 }
 
-test.beforeEach(async ({ page }) => {
+async function mockApi(page: Page) {
   let bookmarks: Bookmark[] = [];
   await page.route("**/api/**", async route => {
     const req = route.request();
@@ -43,7 +43,8 @@ test.beforeEach(async ({ page }) => {
     if (endpoint === "/api/jobs" || endpoint === "/api/transfer") return route.fulfill({ json: [] });
     return route.abort();
   });
-});
+}
+test.beforeEach(({ page }) => mockApi(page));
 
 test("long breadcrumbs scroll without shrinking or snapping back on rerender", async ({ page }) => {
   const parts = ["Video", "Shows", "A long series name with several words", "Season 1", "Behind the scenes"];
@@ -290,7 +291,7 @@ test("EVA filename tips appear only for clipped explorer labels at the current p
   await expect(tooltip).toBeHidden();
 });
 
-test("long paths truncate inside the transfer monitor and wrap in history", async ({ page }) => {
+test("the transfer monitor puts the status, the route and the button side by side", async ({ page }) => {
   const path = `incoming/${"long-filename-".repeat(16)}.zip`;
   const source = { remote: "Workspace", path, dir: false };
   const job = { id: "long", state: "running", action: "copy", source,
@@ -298,18 +299,22 @@ test("long paths truncate inside the transfer monitor and wrap in history", asyn
   await mockJobs(page, () => [job]);
   await page.goto("/");
   const monitor = page.locator(".monitor");
-  const label = monitor.locator(".job-info span");
-  await expect(label).toContainText(`Archive:${path}`);
-  await expect(label).not.toHaveAttribute("title");
-  await expect(monitor).not.toHaveAttribute("title");
+  const route = monitor.locator(".job-route");
   for (const width of [1395, 360]) {
     await page.setViewportSize({ width, height: 740 });
+    await expect(route.locator(".path-line")).toHaveCount(width > 800 ? 2 : 1);
+    await expect(route.locator(".leaf[data-clipped]").first()).toBeVisible();
     expect(await monitor.evaluate(el => el.scrollWidth - el.clientWidth)).toBe(0);
-    expect(await label.evaluate(el => el.scrollWidth > el.clientWidth)).toBe(true);
-    await expect(label).toHaveCSS("text-overflow", "ellipsis");
+    const [state, action, paths, stop] = await Promise.all([".job-status b", ".job-status span", ".job-route", ".job-side button"]
+      .map(part => monitor.locator(part).evaluate(el => el.getBoundingClientRect().toJSON() as DOMRect)));
+    expect(action.left).toBe(state.left);
+    expect(action.top).toBeGreaterThanOrEqual(state.bottom);
+    expect(paths.left).toBeGreaterThan(Math.max(state.right, action.right));
+    expect(stop.left).toBeGreaterThan(paths.right);
+    expect(Math.abs(stop.top + stop.bottom - paths.top - paths.bottom)).toBeLessThan(3);
     await expect(monitor.getByRole("progressbar")).toBeInViewport({ ratio: 1 });
     if (width > 800) await expect(monitor.locator("time")).toBeInViewport({ ratio: 1 });
-    await label.hover();
+    await route.hover();
     const tooltip = page.getByRole("tooltip");
     await expect(tooltip).toHaveText(`COPY Workspace:${path} → Archive:${path}`);
     await expect(tooltip).toBeInViewport({ ratio: 1 });
@@ -317,10 +322,139 @@ test("long paths truncate inside the transfer monitor and wrap in history", asyn
     await page.mouse.move(0, 0);
     await expect(tooltip).toBeHidden();
   }
-  await monitor.click();
-  const full = page.getByRole("dialog").locator(".job-info span");
-  await expect(full).toContainText(`Archive:${path}`);
-  expect(await full.evaluate(el => el.scrollWidth <= el.clientWidth)).toBe(true);
+  await route.click();
+  await expect(page.getByRole("dialog", { name: "History" })).toBeVisible();
+});
+
+test("live transfer stats wrap only between items and hide dividers at line starts", async ({ page }) => {
+  const stats = { bytes: 123.4 * 1024 ** 2, totalBytes: 476.8 * 1024 ** 2, transfers: 10, totalTransfers: 25,
+    speed: 976.6 * 1024, eta: 4000, transferring: [{ name: "a", size: 1, bytes: 0 }] };
+  await mockJobs(page, () => [{ id: "live", state: "running", action: "copy", created: Date.now(), errors: [], stats,
+    source: { remote: "Workspace", path: "one.txt", dir: false } }]);
+  await page.goto("/");
+  const line = page.locator(".monitor .live-stats");
+  await expect(line).toContainText("123.4 MiB / 476.8 MiB · 10/25 files · 1 active · 976.6 KiB/s · ETA");
+  for (const width of [1395, 360, 280]) {
+    await page.setViewportSize({ width, height: 740 });
+    const { rows, broken, misplaced } = await line.evaluate(el => {
+      const edge = el.parentElement!.querySelector(".job-head")!.getBoundingClientRect().left;
+      const range = document.createRange();
+      let top = -1, rows = 0, broken = 0, misplaced = 0;
+      for (const item of el.children) {
+        const box = item.getBoundingClientRect();
+        range.selectNodeContents(item);
+        if (new Set(Array.from(range.getClientRects(), r => r.top)).size > 1) broken++;
+        if (box.top === top) continue;
+        top = box.top;
+        rows++;
+        // The value itself, after any " · ", must line up with the row above.
+        const value = item.lastChild!;
+        range.selectNodeContents(value);
+        if (Math.abs(range.getBoundingClientRect().left - edge) > 1) misplaced++;
+      }
+      return { rows, broken, misplaced };
+    });
+    expect({ broken, misplaced }).toEqual({ broken: 0, misplaced: 0 });
+    if (width > 800) expect(rows).toBe(1);
+    else expect(rows).toBeGreaterThan(1);
+  }
+});
+
+test.describe("History rows", () => {
+  const parents = "media/" + "nested-folder/".repeat(15);
+  const long = parents + "long-name-".repeat(20) + ".zip";
+  const make = (id: string, path: string, rest = {}) => ({ id, state: "done", action: "copy", created: Date.now(), errors: [],
+    source: { remote: "Workspace", path, dir: false }, target: { remote: "Archive", path },
+    stats: { bytes: 5e8, totalBytes: 9e8, transfers: 1, totalTransfers: 3 }, ...rest });
+  const jobs = [
+    make("long", long), make("deep", parents + "a.txt"), make("short", "c.txt"),
+    make("failed", long, { state: "failed", errors: ["broken"] }),
+    make("renamed", "x/old.txt", { action: "rename", target: { remote: "Workspace", path: "x/new.txt" } }),
+  ];
+  const box = (item: Locator) => item.evaluate(el => el.getBoundingClientRect().toJSON() as DOMRect);
+
+  async function openHistory(page: Page) {
+    await mockJobs(page, () => jobs);
+    await page.goto("/");
+    await page.locator(".monitor-bar").click();
+    const rows = page.getByRole("dialog").locator("article");
+    await expect(rows).toHaveCount(jobs.length);
+    return rows;
+  }
+
+  async function expectLayout(rows: Locator) {
+    for (const row of await rows.all()) {
+      const [status, time, route] = await Promise.all([".job-status", ".job-status time", ".job-route"].map(s => box(row.locator(s))));
+      expect(time.right).toBeCloseTo(status.right, 0);
+      expect(route.top).toBeGreaterThanOrEqual(status.bottom);
+      for (const button of await row.locator(".job-side button").all()) {
+        const side = await box(button);
+        expect(side.left).toBeGreaterThanOrEqual(route.right);
+        expect(Math.abs(side.top + side.bottom - route.top - route.bottom)).toBeLessThan(3);
+      }
+    }
+    expect(await rows.page().getByRole("dialog").evaluate(el => el.scrollWidth <= el.clientWidth)).toBe(true);
+  }
+
+  test("desktop fades long paths around the leaf name and reveals them in an EVA tooltip", async ({ page }) => {
+    const rows = await openHistory(page);
+    const clipped = (row: number) => rows.nth(row).locator(".path-line").first().evaluate(line =>
+      [".parents", ".leaf"].map(part => line.querySelector(part)!.hasAttribute("data-clipped")));
+    await expect.poll(() => clipped(0)).toEqual([true, true]);
+    await expect.poll(() => clipped(1)).toEqual([true, false]);
+    await expect.poll(() => clipped(2)).toEqual([false, false]);
+    await expectLayout(rows);
+    for (const line of await rows.nth(3).locator(".path-line").all()) {
+      const from = (await box(line.locator(".place").last())).right;
+      const start = ((await box(line.locator(".leaf"))).left - from) / ((await box(line)).right - from);
+      expect(start).toBeGreaterThan(.1);
+      expect(start).toBeLessThanOrEqual(.5);
+    }
+    await expect(rows.locator("[title]")).toHaveCount(0);
+    const tooltip = page.locator('[role="tooltip"][data-open]');
+    await rows.nth(0).locator(".job-route").hover();
+    await expect(tooltip).toHaveText(`COPY Workspace:${long} → Archive:${long}`);
+    // Only the top layer shows above a modal dialog.
+    expect(await tooltip.evaluate(el => el.matches(":popover-open") || !!el.closest("dialog"))).toBe(true);
+    await page.mouse.move(0, 0);
+    await expect(tooltip).toHaveCount(0);
+    await rows.nth(2).locator(".job-route").hover();
+    await page.waitForTimeout(450);
+    await expect(tooltip).toHaveCount(0);
+  });
+
+  test("narrow screens show the name above the remotes and reveal the path on tap", async ({ browser }) => {
+    const context = await browser.newContext({ viewport: { width: 360, height: 740 }, hasTouch: true, isMobile: true });
+    const page = await context.newPage();
+    await mockApi(page);
+    const rows = await openHistory(page);
+    await expectLayout(rows);
+    await expect(rows.nth(0).locator(".remotes")).toHaveText("Workspace → Archive");
+    await expect(rows.nth(4).locator(".leaf")).toHaveText("old.txt → new.txt");
+    await expect(rows.nth(4).locator(".remotes")).toHaveText("Workspace");
+    await expect(rows.nth(3).getByRole("button", { name: "Acknowledge" })).toBeVisible();
+    const tooltip = page.locator('[role="tooltip"][data-open]');
+    await rows.nth(1).locator(".job-route").tap();
+    await expect(tooltip).toHaveText(`COPY Workspace:${parents}a.txt → Archive:${parents}a.txt`);
+    await expect(tooltip).toBeInViewport({ ratio: 1 });
+    await context.close();
+  });
+
+  test("the dialog width follows the setting and can fill the window up to the page margins", async ({ page }) => {
+    let historyWidth = 1100;
+    await page.route("**/api/config", route => {
+      const values = { ...defaults, historyWidth };
+      return route.fulfill({ json: { values, file: values, overrides: [], environment: {} } });
+    });
+    await page.setViewportSize({ width: 1600, height: 800 });
+    await openHistory(page);
+    const dialog = page.getByRole("dialog");
+    expect((await box(dialog)).width).toBe(1100);
+    historyWidth = 0;
+    await openHistory(page);
+    const [full, main] = [await box(dialog), await box(page.locator("main"))];
+    expect([full.left, full.right]).toEqual([main.left, main.right]);
+  });
 });
 
 test("parallel file bars align with the total and expose independent progress and relative paths", async ({ page }) => {

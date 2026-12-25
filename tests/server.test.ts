@@ -3,11 +3,16 @@ import assert from "node:assert/strict";
 import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { setTimeout as wait } from "node:timers/promises";
-import { type Config, type Job } from "../src/model.ts";
+import { defaults, settings, type Config, type Job } from "../src/model.ts";
 import { finished, setup } from "./harness.ts";
 
 const destination = { remote: "to", path: "" };
 const file = { remote: "from", path: "two words.txt", dir: false };
+
+test("the history width accepts zero for full width but not unusably small values", () => {
+  for (const historyWidth of [0, 400, 1600]) assert.ok(settings.safeParse({ ...defaults, historyWidth }).success);
+  for (const historyWidth of [-1, 5, 399]) assert.ok(!settings.safeParse({ ...defaults, historyWidth }).success);
+});
 
 test("environment settings win until the file overrides them, across restarts", async t => {
   const { api, restart } = await setup(t, { env: { RCMD_THEME: "mono" }, settings: "theme: modern\n" });

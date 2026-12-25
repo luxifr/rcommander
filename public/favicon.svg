@@ -1,0 +1,6 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32">
+  <!-- Edges sit on even coordinates so the split stays crisp at 16px. -->
+  <rect width="32" height="32" rx="4" fill="#060405"/>
+  <path fill="#f08724" fill-rule="evenodd" d="M6 4h16l4 4v8l-4 4 4 8h-6l-4-8h-4v8H6zM12 10v4h8v-4z"/>
+  <path fill="#060405" d="M14 4h2v24h-2z"/>
+</svg>

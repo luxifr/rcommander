@@ -50,7 +50,7 @@ svg.lucide { width: 1.18em; height: 1.18em; flex: none; stroke-width: 1.9; }
 .blue { color: var(--eu-blue); }
 .alarm, .problem, .failed b { color: var(--warning); }
 .folder, .running b { color: var(--hot); }
-.top, .top button, .monitor-bar, .remote, .summary, .path, .tabs, .keys, .actions, .job-info, .basket-line,
+.top, .top button, .monitor-bar, .remote, .summary, .path, .tabs, .keys, .actions, .basket-line,
 dialog header, .filter, .crumbs { display: flex; align-items: center; }
 .top {
   min-height: 55px;
@@ -68,7 +68,7 @@ h1 span { color: var(--eu-ink); text-shadow: none; }
 [data-fui] h1 { font-size: 23px; font-weight: 850; letter-spacing: -.055em; }
 .top button { gap: 9px; height: 33px; color: var(--hot); padding: 0 7px; }
 .top .route { color: var(--eu-muted); overflow: hidden; }
-.route span, .item span, .tabs button, .job-info span, .monitor .problem {
+.route span, .item span, .tabs button, .monitor .problem {
   white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
 }
 .route span:first-of-type { color: var(--eu-mint); }
@@ -166,7 +166,7 @@ option { background: var(--eu-bg); color: var(--eu-ink); }
 .summary { justify-content: space-between; background: var(--soft); color: var(--eu-muted); border-top: 1px solid var(--line); padding: 5px 10px; font-size: .93em; }
 .summary b { color: var(--hot); font-weight: 400; }
 .monitor { cursor: pointer; border: 1px solid var(--line); background: var(--eu-surface); }
-.monitor button:is(.monitor-bar, .job-info) { width: 100%; justify-content: flex-start; text-align: left; }
+.monitor .monitor-bar { width: 100%; justify-content: flex-start; text-align: left; }
 .eu-tooltip.overflow-tooltip {
   max-width: min(72ch, 100vw - 16px);
   overflow-wrap: anywhere;
@@ -192,17 +192,14 @@ option { background: var(--eu-bg); color: var(--eu-ink); }
 }
 .file-progress button:is(:hover, :focus-visible) .eu-prog-track { outline: 1px solid var(--eu-ink); outline-offset: -1px; }
 .job-head { display: flex; align-items: center; gap: 12px; min-width: 0; }
-.job-head .job-info { flex: 1; min-width: 0; }
 .job-head .eu-btn { flex: none; }
-.job-info { gap: 12px; }
-.monitor .job-info span {
-  flex: 1;
-  mask-image: linear-gradient(to right, black calc(100% - 3.5em), rgb(0 0 0 / .38) calc(100% - 1em), black calc(100% - .75em));
-}
 .job b { align-self: start; }
 .job time { margin-left: auto; flex: none; }
 .job time, .readout { color: var(--eu-muted); font-size: .9em; }
-.eta { white-space: nowrap; }
+/* Each item starts with its divider. Those that begin a line fall in the clipped margin. */
+.live-stats { display: flex; flex-wrap: wrap; margin-left: -3ch; clip-path: inset(0 0 0 3ch); }
+.live-stats span { white-space: pre; }
+.live-stats span:first-child { margin-left: 3ch; }
 .keys { gap: 5px; display: grid; grid-template-columns: repeat(10, minmax(0, 1fr)); font-size: min(1em, 1.38vw); }
 .keys button { background: var(--hot); color: var(--eu-accent-ink); height: 34px; text-transform: uppercase; justify-content: flex-start; gap: 0; }
 kbd { font: 400 .96em var(--eva-mono); color: var(--hot); background: var(--eu-bg); margin: 0 8% 0 3px; padding: 4px; min-width: 2em; }
@@ -244,10 +241,31 @@ dialog > .problem { background: var(--soft); padding: 12px; white-space: pre-wra
 .basket-line, .setting, article, dl div { border-bottom: 1px solid var(--dim); padding: 8px 0; }
 .basket-line { justify-content: space-between; }
 .basket-line button { min-width: 36px; color: var(--hot); }
-article { padding-bottom: 16px; }
-article .job { padding: 10px 0; }
-article .job-info { flex-wrap: wrap; }
-article .job-info span { white-space: normal; }
+dialog:has(.history-tools) { width: min(var(--history-width), 100vw - 2 * var(--pad)); }
+article .job { padding: 0; border: 0; gap: 4px; }
+.job-status { display: flex; align-items: baseline; gap: 8px; white-space: nowrap; }
+.job-status span { text-transform: uppercase; }
+.monitor .job-status { flex: none; flex-direction: column; align-items: flex-start; gap: 0; min-width: 4.5em; }
+.monitor .job-status b { line-height: 1.25; }
+.monitor .job-head .job-route { cursor: pointer; }
+.job-head .job-route { flex: 1; min-width: 0; display: block; text-align: left; cursor: default; }
+.job-head .job-route:hover { background: none; }
+.job-side { flex: none; display: flex; align-items: center; gap: 10px; white-space: nowrap; }
+.job-side:empty { display: none; }
+.job-side :is(.readout, time) { text-align: right; }
+.remotes { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--eu-muted); }
+.path-line { display: flex; white-space: pre; }
+.path-line .place { flex: none; color: var(--eu-muted); }
+.path-line > :is(.parents, .leaf) { display: flex; overflow: hidden; }
+.path-line > * > span { flex: none; }
+.path-line .parents { flex: 0 1000000 auto; justify-content: flex-end; color: var(--eu-muted); }
+.path-line .leaf { flex: 0 1 auto; min-width: 0; }
+.parents[data-clipped] { mask-image: linear-gradient(to left, black calc(100% - min(3.5em, 80%)), transparent); }
+.leaf[data-clipped] { mask-image: linear-gradient(to right, black calc(100% - min(3.5em, 50%)), transparent); }
+.report summary { display: flex; justify-content: flex-start; margin-top: 4px; }
+.report summary b { flex: none; font-weight: 400; }
+.report .problem { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.report pre { margin: 6px 0 0; }
 summary, dt { color: var(--hot); }
 pre { font: inherit; white-space: pre-wrap; padding: 12px; background: var(--soft); }
 dl div { display: grid; grid-template-columns: 1fr 1fr; }
@@ -311,6 +329,10 @@ input[type=checkbox] { width: 17px; height: 17px; cursor: pointer; }
   .monitor-bar strong { padding: 0 7px; }
   .monitor .job { font-size: .88em; }
   .history-tools .eu-btn { flex-grow: 1; }
+  .job-side .readout { display: none; }
+  .job-side { gap: 6px; }
+  .job-side .eu-btn { width: 44px; min-height: 44px; padding: 0; }
+  .job-side .label { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
   .setting { grid-template-columns: 1fr; gap: 4px; }
   .setting .override { justify-content: start; }
   .body { padding-inline: 12px; }

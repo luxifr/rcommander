@@ -7,6 +7,7 @@ export const settings = z.strictObject({
   sound: z.boolean(),
   density: z.enum(["auto", "compact", "comfortable"]),
   fontSize: z.int().min(12).max(20),
+  historyWidth: z.int().max(9999).refine(n => n === 0 || n >= 400, "Use 0 for full width, or 400–9999"),
   leftRemote: z.string(),
   rightRemote: z.string(),
   showHidden: z.boolean(),
@@ -19,7 +20,7 @@ export type Settings = z.infer<typeof settings>;
 export type Key = keyof Settings;
 export const defaults: Settings = {
   theme: "original", accent: "", glow: true, sound: false,
-  density: "auto", fontSize: 15, leftRemote: "", rightRemote: "",
+  density: "auto", fontSize: 15, historyWidth: 900, leftRemote: "", rightRemote: "",
   showHidden: true, transfers: 4, retries: 3, overwrite: false, pollMs: 1500,
 };
 export const keys = Object.keys(defaults) as Key[];

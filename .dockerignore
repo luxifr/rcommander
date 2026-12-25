@@ -1,5 +1,6 @@
 *
 !src/
+!public/
 !index.html
 !package*.json
 !tsconfig*.json

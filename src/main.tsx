@@ -83,6 +83,7 @@ function Commander({ initial, remotes }: { initial: Config; remotes: string[] })
   useEffect(() => {
     const shell = document.querySelector<HTMLElement>(".eu-shell")!;
     shell.style.setProperty("--text", `${opts.fontSize}px`);
+    shell.style.setProperty("--history-width", opts.historyWidth ? `${opts.historyWidth}px` : "100vw");
     shell.style.setProperty("--eu-accent", opts.accent);
     shell.dataset.density = opts.density;
   }, [opts]);

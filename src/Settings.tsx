@@ -3,7 +3,7 @@ import { envName, keys, type Config, type Key } from "./model";
 
 const labels: Record<Key, string> = {
   theme: "EVA theme", accent: "Accent · #RRGGBB", glow: "Halation", sound: "Sound cues",
-  fontSize: "Text size · px", density: "Row density", showHidden: "Show dotfiles",
+  fontSize: "Text size · px", historyWidth: "History max width · px, 0 = full", density: "Row density", showHidden: "Show dotfiles",
   leftRemote: "Startup · A", rightRemote: "Startup · B",
   transfers: "Parallel files · 1–64", retries: "Low-level retries · 1–10", overwrite: "Allow overwrite",
   pollMs: "Refresh · 500–30000 ms",

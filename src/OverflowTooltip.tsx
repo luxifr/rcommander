@@ -3,13 +3,14 @@ import { createTooltipController, Tooltip, TooltipContent } from "@ui-sdk/react/
 
 function truncated(event?: Event) {
   const trigger = event?.target instanceof Element ? event.target.closest("button") : null;
-  return trigger && Array.from(trigger.querySelectorAll<HTMLElement>("[data-truncate]"))
-    .some(label => label.scrollWidth > label.clientWidth);
+  return trigger && (!!trigger.querySelector("[data-clipped], [data-partial]") ||
+    Array.from(trigger.querySelectorAll<HTMLElement>("[data-truncate]"))
+      .some(label => label.scrollWidth > label.clientWidth));
 }
 
-export function useOverflowTooltip() {
+export function useOverflowTooltip({ toggleable = false } = {}) {
   const [controller] = useState(() => createTooltipController<string>());
-  const content = <Tooltip controller={controller} delay={300}
+  const content = <Tooltip controller={controller} delay={300} toggleable={toggleable}
     onOpenChange={(open, details) => {
       if (open && !truncated(details.event)) details.cancel();
     }}
