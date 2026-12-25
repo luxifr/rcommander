@@ -10,15 +10,12 @@ UI](https://www.ff.bio/ui/evangelion).
 
 ## Run with Docker
 
-From the project directory, build the image and start RCommander:
-
 ```sh
-docker build -t rcommander:local .
-docker run --rm --name rcommander \
+docker run --rm \
   -p 127.0.0.1:8787:8787 \
   -v "$HOME/.config/rclone:/config" \
-  -v rcommander-data:/data \
-  rcommander:local
+  -v ./rcommander-data:/data \
+  luxifr/rcommander
 ```
 
 The mounted directory must contain your `rclone.conf`. Open
