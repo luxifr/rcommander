@@ -2,6 +2,10 @@
 !src/
 !public/
 !index.html
+!THIRD-PARTY-NOTICES.md
+!third-party-licenses/
+!third-party-licenses/rclone/
+!third-party-licenses/rclone/LICENSE
 !package*.json
 !tsconfig*.json
 !vite.config.ts

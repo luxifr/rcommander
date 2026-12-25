@@ -11,6 +11,7 @@ export const settings = z.strictObject({
   leftRemote: z.string(),
   rightRemote: z.string(),
   showHidden: z.boolean(),
+  parallelJobs: z.int().min(1).max(16),
   transfers: z.int().min(1).max(64),
   retries: z.int().min(1).max(10),
   overwrite: z.boolean(),
@@ -21,7 +22,7 @@ export type Key = keyof Settings;
 export const defaults: Settings = {
   theme: "original", accent: "", glow: true, sound: false,
   density: "auto", fontSize: 15, historyWidth: 900, leftRemote: "", rightRemote: "",
-  showHidden: true, transfers: 4, retries: 3, overwrite: false, pollMs: 1500,
+  showHidden: true, parallelJobs: 1, transfers: 4, retries: 3, overwrite: false, pollMs: 1500,
 };
 export const keys = Object.keys(defaults) as Key[];
 export const envName = (key: Key) => `RCMD_${key.replace(/[A-Z]/g, c => `_${c}`).toUpperCase()}`;
@@ -92,8 +93,8 @@ export interface JobStatus {
   queued: number;
   failed: number;
   completed?: string;
-  latest?: Job;
-  files?: { revision: number; changed: TransferFile[] };
+  running: Job[];
+  files: Record<string, { revision: number; changed: TransferFile[] }>;
 }
 export const isActive = (job: Job) => job.state === "queued" || job.state === "running";
 export const isFlagged = (job: Job) => job.state === "failed" && !job.acknowledged;
@@ -109,13 +110,17 @@ export const brief = ({ stats, ...job }: Job): Job => {
   return { ...job, stats, errors: job.errors.slice(0, 1) };
 };
 
-// What the monitor needs on every poll. Files are limited to those changed
-// since the revision the client already holds for that job.
-export function summarize(newestFirst: Job[], known?: { job: string; since: number }): JobStatus {
+// What the monitor needs on every poll: the running jobs, oldest first, and
+// their files. Those are limited to the ones changed since the revision the
+// client already holds for each job.
+export function summarize(newestFirst: Job[], known: Record<string, number> = {}): JobStatus {
   const failures = newestFirst.filter(isFlagged);
-  const latest = newestFirst.find(j => j.state === "running") ?? failures[0] ?? newestFirst[0];
-  const files = latest?.state === "running" ? latest.stats?.files : undefined;
-  const since = known && known.job === latest?.id ? known.since : 0;
+  const running = newestFirst.filter(j => j.state === "running").reverse();
+  const files: JobStatus["files"] = {};
+  for (const { id, stats } of running) if (stats?.files) files[id] = {
+    revision: stats.files.reduce((max, f) => Math.max(max, f.revision ?? 0), 0),
+    changed: stats.files.filter(f => (f.revision ?? Infinity) > (known[id] ?? 0)),
+  };
   let completed: Job | undefined;
   for (const job of newestFirst) if (job.finished && job.finished > (completed?.finished ?? 0)) completed = job;
   return {
@@ -123,11 +128,8 @@ export function summarize(newestFirst: Job[], known?: { job: string; since: numb
     queued: newestFirst.filter(j => j.state === "queued").length,
     failed: failures.length,
     completed: completed?.id,
-    latest: latest && brief(latest),
-    files: files && {
-      revision: files.reduce((max, f) => Math.max(max, f.revision ?? 0), 0),
-      changed: files.filter(f => (f.revision ?? Infinity) > since),
-    },
+    running: running.map(brief),
+    files,
   };
 }
 

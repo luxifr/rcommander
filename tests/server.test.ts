@@ -147,9 +147,10 @@ test("folder progress accounts for bursts beyond rclone's completion log and pol
     await wait(100);
   }
   const { files } = await api("status");
-  assert.equal(files.changed.length, 141);
-  const later = await api(`status?job=${burst}&since=${files.revision}`);
-  assert.ok(later.files.changed.length <= 1, JSON.stringify(later.files.changed));
+  assert.equal(files[burst].changed.length, 141);
+  const known = encodeURIComponent(JSON.stringify({ [burst]: files[burst].revision }));
+  const { changed } = (await api(`status?known=${known}`)).files[burst];
+  assert.ok(changed.length <= 1, JSON.stringify(changed));
   assert.equal((await api("jobs"))[0].stats.files, undefined);
   assert.equal((await until(burst, finished)).state, "done");
 });

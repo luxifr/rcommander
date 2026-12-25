@@ -27,8 +27,13 @@ function Dialog({ title, close, children, error }: {
   title: string; close: () => void; children: ReactNode; error: string;
 }) {
   const dialog = useRef<HTMLDialogElement>(null);
-  useEffect(() => { dialog.current?.showModal(); }, []);
-  return <dialog ref={dialog} onCancel={e => { e.preventDefault(); close(); }} aria-label={title}>
+  useEffect(() => {
+    const element = dialog.current!;
+    element.showModal();
+    // Browsers would focus the close button and may draw a focus ring on it.
+    (element.querySelector<HTMLElement>("[data-autofocus]") ?? element).focus();
+  }, []);
+  return <dialog ref={dialog} tabIndex={-1} onCancel={e => { e.preventDefault(); close(); }} aria-label={title}>
     <header><h2>{title}</h2><button title="Close (Esc)" onClick={close}><X /></button></header>
     {error && <div role="alert" className="problem">{error}</div>}
     <div className="body">{children}</div>
@@ -285,7 +290,7 @@ function Commander({ initial, remotes }: { initial: Config; remotes: string[] })
         });
       }}>
         <p>{address(modal.place)}</p>
-        <input autoFocus required name="name" aria-label="Name" placeholder="Name" defaultValue={modal.item ? basename(modal.item) : ""} />
+        <input data-autofocus required name="name" aria-label="Name" placeholder="Name" defaultValue={modal.item ? basename(modal.item) : ""} />
         {modal.item && <p>{transferWarning}</p>}
         <div className="actions"><button className="eu-btn" data-variant="primary" disabled={busy}>{modal.title}</button></div>
       </form>}

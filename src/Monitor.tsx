@@ -152,24 +152,75 @@ function JobLine({ job, stop, tooltip, history, children }: {
         s.eta != null && s.eta >= 0 && `ETA ${formatEta(s.eta)}`,
       ].filter(Boolean).map((text, i) => <span key={i}>{i > 0 && " · "}{text}</span>)}
     </div>}
-    {!history && job.state === "failed" && <div className="problem">{job.errors[0]}</div>}
   </div>;
+}
+
+// One job is in view at a time. The others are a scroll or swipe away.
+function RunningJobs({ jobs, stop, tooltip }: { jobs: Job[]; stop: (job: Job) => void; tooltip: OverflowTooltip }) {
+  const list = useRef<HTMLDivElement>(null);
+  const [height, setHeight] = useState<number>();
+  const [viewed, setViewed] = useState(jobs[0].id);
+  const ids = jobs.map(job => job.id).join();
+  const index = jobs.findIndex(job => job.id === viewed);
+
+  function track() {
+    const { scrollTop, clientHeight } = list.current!;
+    setViewed(jobs[Math.min(jobs.length - 1, Math.round(scrollTop / clientHeight))].id);
+  }
+  // Every job gets the height of the tallest, so scrolling never resizes the panes.
+  // Whole pixels, because scroll positions are too.
+  useLayoutEffect(() => {
+    const cards = Array.from(list.current!.querySelectorAll(".job"));
+    const measure = () => setHeight(Math.ceil(Math.max(...cards.map(card => card.getBoundingClientRect().height))));
+    measure();
+    const observer = new ResizeObserver(measure);
+    for (const card of cards) observer.observe(card);
+    return () => observer.disconnect();
+  }, [ids]);
+  // Stay on the same job when one before it finishes or the height changes.
+  useLayoutEffect(() => {
+    if (!height) return;
+    if (index >= 0) list.current!.scrollTop = index * height;
+    else track();
+  }, [ids, height]);
+
+  return <div className="running">
+    <div className="running-list" ref={list} style={{ height }} onScroll={track}>
+      {jobs.map(job => <div key={job.id} style={{ height }}><JobLine job={job} stop={stop} tooltip={tooltip} /></div>)}
+    </div>
+    {jobs.length > 1 && <div className="position" aria-hidden="true">
+      {jobs.map((job, i) => <i key={job.id} className={i === Math.max(0, index) ? "current" : ""} />)}
+    </div>}
+  </div>;
+}
+
+// Covers the running jobs only, leaving out any without a known size or ETA.
+function Overall({ jobs }: { jobs: Job[] }) {
+  const stats = jobs.flatMap(job => job.stats && job.stats.totalBytes > 0 ? [job.stats] : []);
+  const sum = (key: "bytes" | "totalBytes") => stats.reduce((n, s) => n + s[key], 0);
+  const done = percent(sum("bytes"), sum("totalBytes"));
+  // They run side by side, so the slowest one decides.
+  const eta = Math.max(...stats.map(s => s.eta ?? -1));
+  return done !== null && <span className="overall">
+    {Math.floor(done)}%{eta >= 0 && <> · <span>ETA </span>{formatEta(eta, 2)}</>}
+  </span>;
 }
 
 export function Monitor({ feed, expand, stop }: { feed: Feed; expand: () => void; stop: (job: Job) => void }) {
   const tooltip = useOverflowTooltip();
-  const { total, queued, failed, latest, offline } = feed;
+  const { total, queued, failed, running, offline } = feed;
   return <>
     <div className="monitor" onClick={expand}>
       <button className="monitor-bar" aria-keyshortcuts="F10">
-        <strong><Activity /> Transfers</strong>
-        {offline ? <b className="alarm">Offline · stale status</b> : <b className="mint">{latest?.state === "running" ? "Running" : "Idle"}</b>}
-        <span>{queued} queued</span>
-        <span className={failed ? "alarm" : ""}>{failed > 0 && <AlertTriangle />}{failed} failed</span>
+        <strong><Activity /> <span>Transfers</span></strong>
+        {offline ? <b className="alarm">Offline · stale status</b> : <b className="mint">{!running.length ? "Idle" : running.length > 1 ? `${running.length} running` : "Running"}</b>}
+        <span className={queued ? "" : "zero"}>{queued} queued</span>
+        <span className={failed ? "alarm" : "zero"}>{failed > 0 && <AlertTriangle />}{failed} <span className="word">failed</span></span>
+        <Overall jobs={running} />
         <span className="history">History ({total}) <ChevronUp /></span>
       </button>
       {offline && <div className="problem">{offline}</div>}
-      {latest && <JobLine job={latest} stop={stop} tooltip={tooltip} />}
+      {!!running.length && <RunningJobs jobs={running} stop={stop} tooltip={tooltip} />}
     </div>
     {tooltip.content}
   </>;

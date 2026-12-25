@@ -30,6 +30,9 @@ uses rclone's normal configuration discovery, not the demo.
 
 ## Docker
 
+The following command publishes the app only on the host loopback interface,
+for local use:
+
 ```sh
 docker build -t rcommander:local .
 docker run --rm --name rcommander \
@@ -44,6 +47,58 @@ Mount a directory containing `rclone.conf` and allow token refresh writes if
 your backend needs them. If using local aliases, also mount the paths they
 reference. Mount `/data` persistently for the journal and settings. Use one
 server per data directory.
+
+The image keeps third-party notices at `/usr/share/licenses/rclone` and
+`/usr/share/licenses/rcommander`; package-provided notices for production npm
+dependencies remain under `/app/node_modules`. See
+[the notice index](./THIRD-PARTY-NOTICES.md).
+
+### Authentication proxy deployments
+
+RCommander intentionally has no login or per-user authorization. Put it behind
+your authenticating proxy or gateway. The proxy must authenticate every request
+to the origin, including the UI and all `/api` routes; protecting only the
+landing page or adding client-side login is not sufficient. Do not publish a
+host port for RCommander or leave another route that bypasses the proxy.
+
+For a containerized proxy, put RCommander on a private Docker network shared
+only with that proxy. For example, create the network and start RCommander
+without `-p` or Compose `ports:`:
+
+```sh
+docker network create rcommander-private
+docker run --rm --name rcommander \
+  --network rcommander-private --network-alias rcommander \
+  -v "$HOME/.config/rclone:/config" \
+  -v rcommander-data:/data \
+  rcommander:local
+```
+
+Attach the proxy to `rcommander-private` and forward authenticated requests to
+`http://rcommander:8787`. Keep other containers off this network. Every user
+admitted by the proxy shares the same RCommander permissions, settings,
+bookmarks and job history, including access to every configured remote. Use
+separate instances for users who should have different access.
+
+### Image SBOM and security scans
+
+After building the final image, run the same Trivy-based scan used in CI:
+
+```sh
+docker build -t rcommander:local .
+sh scripts/scan-image.sh
+```
+
+Install the Trivy version pinned in
+[`scripts/trivy-version`](./scripts/trivy-version) from the
+[Trivy releases](https://github.com/aquasecurity/trivy/releases) first. The
+script checks the version, scans the built image, writes a CycloneDX SBOM and
+JSON license/vulnerability reports to
+`.data/image-scan/`. Scanning is report-only until the project adopts explicit
+license and vulnerability thresholds; review the reports before publishing.
+The full license scan is informational, not an automatic license policy.
+Scanning downloads Trivy's vulnerability database and therefore needs network
+access.
 
 ### Local filesystem in Docker
 
@@ -63,10 +118,12 @@ the remote root instead. For a writable destination, omit `:ro` and grant UID
 sandbox; absolute paths in other remote configurations still work.
 
 **There is no login.** Anyone reaching the app can read files, move or delete
-data and change settings. Protect the entire origin, including `/api`, at your
-reverse proxy. Don't expose Vite. Node starts one `rclone rcd` on a private Unix
-socket and uses the [RC HTTP API](https://rclone.org/rc/) for operations.  No
-raw RC listener or arbitrary command endpoint is published.
+data and change settings. The image listens on all container interfaces; for a
+proxy deployment, do not publish a host port and allow only the authenticated
+proxy to reach it. Protect the entire origin, including `/api`, not just the
+UI. Don't expose Vite. Node starts one `rclone rcd` on a private Unix socket
+and uses the [RC HTTP API](https://rclone.org/rc/) for operations. No raw RC
+listener or arbitrary command endpoint is published.
 
 ## Explorer
 
@@ -109,7 +166,16 @@ raw RC listener or arbitrary command endpoint is published.
   renames. Removing a bookmark never deletes the folder. Unavailable remotes
   remain listed so you can remove their bookmarks.
 - **Transfers** opens the journal. Each selected source is queued separately.
-  One job runs at a time; rclone transfers files inside a folder in parallel.
+  One job runs at a time by default; raise `parallelJobs` to run more at once.
+  The monitor shows one running job at a time, oldest first. Scroll or swipe up
+  and down over it to see the others; the marks at its right edge show your
+  position. It closes when nothing is running. The header adds up the progress of
+  the running jobs and shows the longest of their ETAs. Queued jobs and those
+  without a known size are left out, so the figures jump as jobs start and end.
+  The history shows progress for all running jobs. A job that shares paths with
+  an earlier unfinished one still waits for it. This compares remote names and paths, so it
+  can't spot two remotes that lead to the same storage. Within each job, rclone
+  transfers the files of a folder in parallel.
   Before copying or moving a folder, RCommander scans it to size the entire job,
   excluding files rclone would skip. This can add startup time on large remotes.
   The top bar tracks the whole job. The row below reserves a segment for each
@@ -126,7 +192,7 @@ raw RC listener or arbitrary command endpoint is published.
   can untick any to leave out, then queues the rest in their original order.
   **Acknowledge all** clears every failure flag but keeps the error reports.  If
   contact with rclone is lost mid-job, the monitor says so and keeps checking.
-  The next job waits until the outcome is known.  You can close the browser.
+  The job keeps its place until the outcome is known.  You can close the browser.
   Failed jobs stay flagged until acknowledged or retried, unless you clear
   history. Expand the error report for file names and rclone diagnostics.  Retry
   submits that source with current settings, not the entire selection.  Folders
@@ -138,7 +204,7 @@ raw RC listener or arbitrary command endpoint is published.
   filter on. Confirmation leaves files and active or queued jobs alone.
 - The server atomically replaces `jobs.json` when jobs change state. History is
   retained without automatic pruning. Restarting resumes queued jobs and flags
-  an in-flight job as interrupted rather than blindly replaying it.  If the
+  in-flight jobs as interrupted rather than blindly replaying them.  If the
   journal can't be written, queued jobs fail without starting.  Only jobs
   submitted through this app appear. The journal contains paths and error
   messages; keep it private.
@@ -193,7 +259,8 @@ defaults](src/model.ts).
 | `historyWidth` | `RCMD_HISTORY_WIDTH` | 900 px maximum (400–9999), or `0` to fill the window |
 | `leftRemote`, `rightRemote` | `RCMD_LEFT_REMOTE`, `RCMD_RIGHT_REMOTE` | empty selects automatically; names without `:` |
 | `showHidden` | `RCMD_SHOW_HIDDEN` | `true` |
-| `transfers` | `RCMD_TRANSFERS` | 4 (1–64) |
+| `parallelJobs` | `RCMD_PARALLEL_JOBS` | 1 job at a time (1–16); applies to the queue right away |
+| `transfers` | `RCMD_TRANSFERS` | 4 files at once within each job (1–64) |
 | `retries` | `RCMD_RETRIES` | 3 low-level attempts (1–10) |
 | `overwrite` | `RCMD_OVERWRITE` | `false` uses rclone immutable mode |
 | `pollMs` | `RCMD_POLL_MS` | 1500 ms (500–30000) |
@@ -225,10 +292,16 @@ GitHub Actions runs all of these on pull requests and pushes to `main`.
 - After building the image, `sh scripts/check-image.sh` tests the packaged app
   offline with a read-only filesystem, temporary state and in-memory transfer
   destinations, including restart, partial failure and retry.
+- The image CI job runs `sh scripts/scan-image.sh` against the final image
+  using the same pinned Trivy version and script documented for local use. It
+  uploads the CycloneDX SBOM and JSON scan reports as the `image-scan` artifact.
+  The scans report findings but do not yet fail CI based on a license or
+  vulnerability policy.
 
 The [EVA-UI registry components](src/components/evangelion) come from the
-MIT-licensed `eva-ui` and `eva-progress` registry entries at ff.bio. The Vite
-font adapter loads local Fontsource packages. No external fonts, analytics or
+MIT-licensed `eva-ui` and `eva-progress` registry entries at ff.bio; their
+license notice is kept with the copied source and in the image. The Vite font
+adapter loads local Fontsource packages. No external fonts, analytics or
 WebGPU post-processing are required.
 
 ## Ideas for later

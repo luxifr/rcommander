@@ -174,7 +174,7 @@ option { background: var(--eu-bg); color: var(--eu-ink); }
   font-size: var(--text);
 }
 .monitor-bar { gap: 20px; height: 36px; color: var(--eu-muted); font-size: .94em; }
-.monitor-bar > * { display: flex; align-items: center; gap: 7px; }
+.monitor-bar > * { display: flex; align-items: center; gap: 7px; white-space: nowrap; }
 .monitor-bar strong, .history, .keys, .job b, .tabs, .top .basket, h3 {
   font: 700 1em/1.1 var(--eva-telop); letter-spacing: .045em; text-transform: uppercase;
 }
@@ -182,7 +182,18 @@ option { background: var(--eu-bg); color: var(--eu-ink); }
 .monitor-bar b { text-transform: uppercase; font-weight: 400; }
 .monitor-bar .mint::before { content: ""; width: 7px; height: 7px; background: currentColor; }
 .history { margin-left: auto; margin-right: 12px; color: var(--hot); }
-.job { border-top: 1px solid var(--dim); padding: 8px 12px; display: grid; grid-template-columns: minmax(0, 1fr); gap: 6px; }
+.monitor-bar .overall { display: block; margin-left: auto; color: var(--eu-ink); }
+.overall + .history { margin-left: 0; }
+.running { position: relative; border-top: 1px solid var(--dim); }
+.running-list { overflow: hidden auto; overscroll-behavior: contain; scroll-snap-type: y mandatory; scrollbar-width: none; }
+.running-list > div { scroll-snap-align: start; scroll-snap-stop: always; }
+.position {
+  position: absolute; inset: 8px 4px 8px auto; width: 3px; pointer-events: none;
+  display: flex; flex-direction: column; justify-content: center; gap: 3px;
+}
+.position i { flex: 0 1 12px; background: var(--line); opacity: .5; }
+.position .current { background: var(--hot); opacity: 1; }
+.job { padding: 8px 12px; display: grid; grid-template-columns: minmax(0, 1fr); gap: 6px; }
 .file-progress { display: flex; }
 .file-progress button { flex-basis: 0; padding: 4px 0; margin-block: -4px; cursor: help; container-type: inline-size; overflow: clip; }
 .file-progress .eu-progress { min-width: 1px; }
@@ -220,9 +231,12 @@ dialog {
   overflow-wrap: anywhere;
 }
 dialog[open] { display: flex; flex-direction: column; }
+dialog:focus { outline: none; }
 dialog::backdrop { background: rgb(0 0 0 / .72); }
 dialog header { background: var(--hot); color: var(--eu-accent-ink); justify-content: space-between; padding-left: 16px; }
 dialog header button { width: 44px; height: 42px; }
+/* Inside the button, as the dialog clips anything beyond its edge. */
+.eu-shell.console dialog header button:focus-visible { outline-color: currentColor; outline-offset: -5px; }
 h2 { margin: 0; font: 700 22px var(--eva-telop); text-transform: uppercase; }
 h3 { color: var(--hot); font-size: 1.15em; }
 .body { overflow: auto; padding: 0 16px 16px; }
@@ -242,7 +256,7 @@ dialog > .problem { background: var(--soft); padding: 12px; white-space: pre-wra
 .basket-line { justify-content: space-between; }
 .basket-line button { min-width: 36px; color: var(--hot); }
 dialog:has(.history-tools) { width: min(var(--history-width), 100vw - 2 * var(--pad)); }
-article .job { padding: 0; border: 0; gap: 4px; }
+article .job { padding: 0; gap: 4px; }
 .job-status { display: flex; align-items: baseline; gap: 8px; white-space: nowrap; }
 .job-status span { text-transform: uppercase; }
 .monitor .job-status { flex: none; flex-direction: column; align-items: flex-start; gap: 0; min-width: 4.5em; }
@@ -327,12 +341,14 @@ input[type=checkbox] { width: 17px; height: 17px; cursor: pointer; }
   .monitor-bar { font-size: min(.86em, 3.4vw); gap: 8px; height: 40px; }
   [data-fui] .monitor-bar { font-size: min(.8em, 3vw); }
   .monitor-bar strong { padding: 0 7px; }
+  .monitor-bar:has(.overall) .zero { display: none; }
+  .monitor-bar .overall { margin-right: 10px; }
   .monitor .job { font-size: .88em; }
   .history-tools .eu-btn { flex-grow: 1; }
   .job-side .readout { display: none; }
   .job-side { gap: 6px; }
   .job-side .eu-btn { width: 44px; min-height: 44px; padding: 0; }
-  .job-side .label { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+  .job-side .label, .monitor-bar:has(.overall) :is(strong span, .overall span, .word) { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
   .setting { grid-template-columns: 1fr; gap: 4px; }
   .setting .override { justify-content: start; }
   .body { padding-inline: 12px; }

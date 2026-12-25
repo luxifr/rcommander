@@ -360,6 +360,62 @@ test("live transfer stats wrap only between items and hide dividers at line star
   }
 });
 
+test("dialogs open without a focus ring on the close button but keep it for the keyboard", async ({ page }) => {
+  await page.goto("/");
+  await expect(page.getByLabel("Mark one.txt")).toBeVisible();
+  const close = page.getByTitle("Close (Esc)");
+  for (let i = 0; i < 2; i++) {
+    await page.keyboard.press("F10");
+    await expect(page.getByRole("dialog")).toBeFocused();
+    await expect(page.getByRole("dialog")).toHaveCSS("outline-style", "none");
+    await page.keyboard.press("Tab");
+    await expect(close).toBeFocused();
+    await expect(close).toHaveCSS("outline-style", "solid");
+    await expect(close).toHaveCSS("outline-offset", "-5px");
+    await page.keyboard.press("Enter");
+    await expect(page.getByRole("dialog")).toHaveCount(0);
+  }
+  await page.keyboard.press("F7");
+  await expect(page.getByLabel("Name", { exact: true })).toBeFocused();
+});
+
+test("the monitor header combines the running jobs and fits on phones in every theme", async ({ page }) => {
+  let theme = "original";
+  await page.route("**/api/config", route => {
+    const values = { ...defaults, theme };
+    return route.fulfill({ json: { values, file: values, overrides: [], environment: {} } });
+  });
+  const make = (id: string, state: string, stats?: object) => ({ id, state, action: "copy", created: 1, errors: [], stats,
+    source: { remote: "Workspace", path: id, dir: true } });
+  const stats = (bytes: number, totalBytes: number, eta: number | null) =>
+    ({ bytes, totalBytes, eta, transfers: 0, totalTransfers: 1, speed: 1 });
+  let jobs = [make("scanning", "running"), make("unknown", "running", stats(50, -1, null)),
+    make("large", "running", stats(100, 900, 86399)), make("small", "running", stats(90, 100, 5)),
+    ...Array.from({ length: 12 }, (_, i) => make(`q${i}`, "queued")),
+    ...Array.from({ length: 12 }, (_, i) => make(`f${i}`, "failed"))];
+  await mockJobs(page, () => jobs);
+  const header = page.locator(".monitor-bar");
+  for (theme of ["original", "modern", "mono"]) for (const width of [1395, 360]) {
+    await page.setViewportSize({ width, height: 740 });
+    await page.goto("/");
+    await expect(header.locator(".overall")).toHaveText("19% · ETA 23h 59m");
+    await page.evaluate(() => document.fonts.ready);
+    const edges = await header.evaluate(el => {
+      const items = Array.from(el.children, item => item.getBoundingClientRect()).filter(box => box.width);
+      const text = Array.from(el.children).filter(item => item.getBoundingClientRect().width);
+      return { gap: el.getBoundingClientRect().right - items.at(-1)!.right,
+        clear: items.every((box, i) => !i || box.left >= items[i - 1].right),
+        lines: text.every(item => item.scrollWidth <= item.clientWidth && getComputedStyle(item).whiteSpace === "nowrap") };
+    });
+    expect(edges.clear && edges.lines, `${theme} ${width}`).toBe(true);
+    expect(edges.gap, `${theme} ${width}`).toBeGreaterThanOrEqual(8);
+  }
+  jobs = jobs.filter(job => job.id !== "small");
+  await expect(header.locator(".overall")).toHaveText("11% · ETA 23h 59m");
+  jobs = jobs.filter(job => job.state !== "running");
+  await expect(header.locator(".overall")).toHaveCount(0);
+});
+
 test.describe("History rows", () => {
   const parents = "media/" + "nested-folder/".repeat(15);
   const long = parents + "long-name-".repeat(20) + ".zip";
@@ -553,7 +609,7 @@ test("a large manifest stays proportional between waves of active files", async 
 });
 
 test("transfer ETA includes each relevant unit and omits unknown estimates", async ({ page }) => {
-  const estimates = [59, 60, 2972, 3600, 3661, 86400, 183845, null];
+  const estimates = [null, 60, 2972, 3600, 3661, 86400, 183845, 59];
   const jobs = estimates.map((eta, i) => ({
     id: String(i), state: "running", action: "copy", created: Date.now(), errors: [],
     source: { remote: "Workspace", path: "file.txt", dir: false },
@@ -561,12 +617,12 @@ test("transfer ETA includes each relevant unit and omits unknown estimates", asy
   }));
   await mockJobs(page, () => jobs);
   await page.goto("/");
-  await expect(page.locator(".monitor .readout")).toContainText("ETA 59s");
+  await expect(page.locator(".monitor .readout").first()).toContainText("ETA 59s");
   await page.locator(".monitor").click();
   const readouts = page.getByRole("dialog").locator(".readout");
   await expect(readouts).toHaveCount(estimates.length);
   expect((await readouts.allTextContents()).map(text => text.split("ETA ")[1])).toEqual([
-    "59s", "1m 0s", "49m 32s", "1h 0m 0s", "1h 1m 1s", "1d 0h 0m 0s", "2d 3h 4m 5s", undefined,
+    undefined, "1m 0s", "49m 32s", "1h 0m 0s", "1h 1m 1s", "1d 0h 0m 0s", "2d 3h 4m 5s", "59s",
   ]);
 });
 
@@ -615,8 +671,7 @@ test("stop asks for confirmation from the monitor and stopped jobs offer retry",
   await expect(stop).toBeDisabled();
   expect(stops).toBe(1);
   current = { ...job, state: "stopped", finished: Date.now() };
-  await expect(page.locator(".monitor .job")).toContainText("stopped");
-  await expect(stop).toHaveCount(0);
+  await expect(page.locator(".monitor .job")).toHaveCount(0);
   await expect(page.locator(".monitor")).toContainText("0 failed");
   await page.getByText("History (1)").click();
   await expect(page.getByRole("button", { name: "Retry" })).toBeVisible();
@@ -657,9 +712,9 @@ test("polling merges changed files and loads history only while it is open", asy
   let lists = 0;
   await page.route("**/api/jobs", route => { lists++; return route.fulfill({ json: [job()] }); });
   await page.route("**/api/status*", route => {
-    const query = new URL(route.request().url()).searchParams;
-    const status = summarize([job() as Job], { job: query.get("job") ?? "", since: Number(query.get("since")) });
-    sent.push(status.files?.changed.map(f => f.name));
+    const known = new URL(route.request().url()).searchParams.get("known");
+    const status = summarize([job() as Job], JSON.parse(known ?? "{}"));
+    sent.push(status.files.live?.changed.map(f => f.name));
     return route.fulfill({ json: { revision: 1, ...status } });
   });
   await page.goto("/");
@@ -677,6 +732,67 @@ test("polling merges changed files and loads history only while it is open", asy
   const polls = sent.length;
   await expect.poll(() => sent.length).toBeGreaterThan(polls + 1);
   expect(lists).toBe(1);
+});
+
+for (const width of [1395, 360]) test(`the monitor scrolls through running jobs one at a time at ${width}px`, async ({ page }) => {
+  await page.setViewportSize({ width, height: 740 });
+  const file = { name: "part.bin", size: 100, bytes: 5, state: "active", revision: 1 };
+  const make = (id: string, stats?: object) => ({ id, state: "running", action: "copy", created: 1, errors: [], stats,
+    source: { remote: "Workspace", path: id, dir: true }, target: { remote: "Archive", path: id } });
+  const live = { bytes: 5, totalBytes: 100, transfers: 0, totalTransfers: 1, speed: 1, eta: 1 };
+  // Newest first. The middle one has file bars and is the tallest.
+  let jobs = [make("third"), make("second", { ...live, files: [file] }), make("first", live)];
+  await mockJobs(page, () => jobs);
+  await page.goto("/");
+  const monitor = page.locator(".monitor");
+  const card = (id: string) => monitor.locator(".job").filter({ hasText: id });
+  const marks = () => monitor.locator(".position i").evaluateAll(all => all.map(mark => mark.className));
+  const height = () => monitor.evaluate(el => el.getBoundingClientRect().height);
+  const inView = async (id: string) => {
+    await expect(card(id)).toBeInViewport({ ratio: 1 });
+    for (const other of jobs) if (other.id !== id) await expect(card(other.id)).not.toBeInViewport();
+  };
+  await inView("first");
+  expect(await marks()).toEqual(["current", "", ""]);
+  const full = await height();
+  await card("first").hover();
+  await page.mouse.wheel(0, 100);
+  await inView("second");
+  await expect.poll(marks).toEqual(["", "current", ""]);
+  expect(await height()).toBe(full);
+
+  jobs = jobs.slice(0, 2);
+  await expect(monitor).toContainText("2 running");
+  await inView("second");
+  await expect.poll(marks).toEqual(["current", ""]);
+  jobs = jobs.slice(0, 1);
+  await inView("third");
+  await expect(monitor.locator(".position")).toHaveCount(0);
+  jobs = [];
+  await expect(monitor).toContainText("Idle");
+  await expect(monitor.locator(".job")).toHaveCount(0);
+  expect(await height()).toBeLessThan(45);
+});
+
+test("parallel jobs are counted in the monitor and all stay live in the history", async ({ page }) => {
+  const progress = [20, 40];
+  const jobs = () => ["newer", "older"].map((id, i) => ({ id, state: "running", action: "copy", created: 1, errors: [],
+    source: { remote: "Workspace", path: id, dir: true },
+    stats: { bytes: progress[i], totalBytes: 100, transfers: 0, totalTransfers: 1, speed: 1, eta: 1,
+      files: [{ name: `${id}.bin`, size: 100, bytes: progress[i], state: "active", revision: progress[i] }] } }));
+  await mockJobs(page, jobs);
+  await page.goto("/");
+  const monitor = page.locator(".monitor");
+  await expect(monitor).toContainText("2 running");
+  await page.locator(".monitor-bar").click();
+  const rows = page.getByRole("dialog").locator("article");
+  await expect(rows).toHaveCount(2);
+  progress[0] = 70;
+  progress[1] = 90;
+  for (const [i, id] of ["newer", "older"].entries()) {
+    await expect(rows.nth(i).getByRole("progressbar", { name: "Transfer progress" })).toHaveAttribute("aria-valuenow", String(progress[i]));
+    await expect(rows.nth(i).getByRole("progressbar", { name: `${id}.bin` })).toHaveAttribute("aria-valuenow", String(progress[i]));
+  }
 });
 
 test("retry all offers a checklist and acknowledge all clears the flags", async ({ page }) => {

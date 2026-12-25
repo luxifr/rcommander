@@ -16,25 +16,28 @@ export async function api<T>(path: string, body?: unknown, method = body === und
 
 type Status = JobStatus & { revision: number };
 export function useJobs(interval: number) {
-  const [status, setStatus] = useState<Status>({ revision: 0, total: 0, queued: 0, failed: 0 });
+  const [status, setStatus] = useState<Status>({ revision: 0, total: 0, queued: 0, failed: 0, running: [], files: {} });
   const [offline, setOffline] = useState("");
   const [generation, reload] = useState(0);
-  const known = useRef<{ job: string; since: number; files: Map<string, TransferFile> } | undefined>(undefined);
+  const known = useRef(new Map<string, { since: number; files: Map<string, TransferFile> }>());
   useEffect(() => {
     let live = true;
     let timer: number;
     async function poll() {
       try {
         const held = known.current;
-        const next = await api<Status>(held ? `status?job=${held.job}&since=${held.since}` : "status");
+        const since = JSON.stringify(Object.fromEntries(Array.from(held, ([id, { since }]) => [id, since])));
+        const next = await api<Status>(held.size ? `status?known=${encodeURIComponent(since)}` : "status");
         if (!live) return;
-        const { latest, files } = next;
-        if (latest?.stats && files) {
-          const merged = new Map(held?.job === latest.id ? held.files : []);
-          for (const file of files.changed) merged.set(file.name, file);
-          known.current = { job: latest.id, since: files.revision, files: merged };
-          latest.stats.files = [...merged.values()];
-        } else known.current = undefined;
+        known.current = new Map();
+        for (const { id, stats } of next.running) {
+          const update = next.files[id];
+          if (!stats || !update) continue;
+          const files = new Map(held.get(id)?.files);
+          for (const file of update.changed) files.set(file.name, file);
+          known.current.set(id, { since: update.revision, files });
+          stats.files = [...files.values()];
+        }
         setStatus(next);
         setOffline("");
       } catch (err) {
@@ -52,7 +55,7 @@ export function useJobs(interval: number) {
   return { ...status, offline, refresh: () => reload(n => n + 1) };
 }
 
-export function useHistory({ revision, latest, offline }: ReturnType<typeof useJobs>) {
+export function useHistory({ revision, running, offline }: ReturnType<typeof useJobs>) {
   const [jobs, setJobs] = useState<Job[]>();
   const [error, setError] = useState("");
   useEffect(() => {
@@ -63,7 +66,8 @@ export function useHistory({ revision, latest, offline }: ReturnType<typeof useJ
     return () => { live = false; };
   }, [revision, offline]);
   // Live progress comes from the status poll, not from the list.
-  return { jobs: jobs?.map(job => job.id === latest?.id ? latest : job), error };
+  const live = new Map(running.map(job => [job.id, job]));
+  return { jobs: jobs?.map(job => live.get(job.id) ?? job), error };
 }
 
 export function bytes(n: number) {
@@ -72,7 +76,7 @@ export function bytes(n: number) {
   return `${(n / 1024 ** i).toFixed(i ? 1 : 0)} ${["B", "KiB", "MiB", "GiB", "TiB", "PiB"][i]}`;
 }
 
-export function formatEta(eta: number) {
+export function formatEta(eta: number, units = 4) {
   const seconds = Math.floor(eta);
   const minutes = Math.floor(seconds / 60);
   const hours = Math.floor(minutes / 60);
@@ -82,7 +86,7 @@ export function formatEta(eta: number) {
   if (hours) parts.push(`${hours % 24}h`);
   if (minutes) parts.push(`${minutes % 60}m`);
   parts.push(`${seconds % 60}s`);
-  return parts.join(" ");
+  return parts.slice(0, units).join(" ");
 }
 
 export const narrow = matchMedia("(max-width: 800px)");

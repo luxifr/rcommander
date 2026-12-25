@@ -15,6 +15,9 @@ COPY --from=rclone /usr/local/bin/rclone /usr/local/bin/rclone
 COPY --from=build /app/node_modules ./node_modules
 COPY --from=build /app/dist ./dist
 COPY package.json ./
+COPY third-party-licenses/rclone/LICENSE /usr/share/licenses/rclone/LICENSE
+COPY src/components/evangelion/LICENSE /usr/share/licenses/rcommander/evangelion-ui/LICENSE
+COPY THIRD-PARTY-NOTICES.md /usr/share/licenses/rcommander/THIRD-PARTY-NOTICES.md
 ENV NODE_ENV=production HOST=0.0.0.0 PORT=8787 RCMD_DATA=/data RCLONE_CONFIG=/config/rclone.conf
 RUN mkdir /data /config && chown node:node /data /config
 WORKDIR /local

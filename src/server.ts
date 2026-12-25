@@ -2,7 +2,7 @@ import { join } from "node:path";
 import express, { type ErrorRequestHandler } from "express";
 import { z } from "zod";
 import { bookmarks, changeBookmark, config, saveConfig } from "./config.ts";
-import { acknowledge, clearHistory, Conflict, enqueue, jobs, plan, recover, retry, revision, stop } from "./jobs.ts";
+import { acknowledge, clearHistory, Conflict, drain, enqueue, jobs, plan, recover, retry, revision, stop } from "./jobs.ts";
 import { bookmark, brief, filename, isFlagged, location, source, summarize, transfer, type Job, type Place } from "./model.ts";
 import { preflight } from "./preflight.ts";
 import { list, remotes, rc, params, startDaemon } from "./rclone.ts";
@@ -31,7 +31,10 @@ const selection = (body: unknown) =>
   new Set(z.object({ ids: z.array(z.string()).min(1) }).parse(body).ids);
 
 app.get("/api/config", (_, res) => res.json(config));
-app.put("/api/config", (req, res) => res.json(saveConfig(req.body)));
+app.put("/api/config", (req, res) => {
+  res.json(saveConfig(req.body));
+  drain();
+});
 app.get("/api/remotes", async (_, res) => res.json(await remotes()));
 app.get("/api/bookmarks", (_, res) => res.json(bookmarks));
 app.post("/api/bookmarks", async (req, res) => {
@@ -88,7 +91,7 @@ app.post("/api/delete", async (req, res) => {
   res.status(202).json(enqueue(items.map(item => ({ action: "delete", source: item }))));
 });
 app.get("/api/status", (req, res) => {
-  const known = { job: String(req.query.job), since: Number(req.query.since) || 0 };
+  const known = z.record(z.string(), z.number()).parse(JSON.parse(String(req.query.known ?? "{}")));
   res.json({ revision, ...summarize([...jobs].reverse(), known) });
 });
 app.get("/api/jobs", (_, res) => res.json(jobs.map(brief).reverse()));

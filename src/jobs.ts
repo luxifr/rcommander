@@ -55,38 +55,54 @@ function saveSoon() {
   }
 }
 
-let running: AbortController | undefined;
-async function drain() {
-  if (running) return;
-  // Clearing history can replace the journal while execute() is pending.
-  while (true) {
-    const job = jobs.find(j => j.state === "queued");
-    if (!job) break;
-    running = new AbortController();
-    job.state = "running";
+const overlaps = (a: Place, b: Place) => contains(a, b) || contains(b, a);
+const touched = ({ source, target }: Job): Place[] => target ? [source, target] : [source];
+// A copy only reads its source. Everything else changes all the paths it names.
+const changed = (job: Job) => job.action === "copy" && job.target ? [job.target] : touched(job);
+const conflict = (a: Job, b: Job) =>
+  changed(a).some(p => touched(b).some(q => overlaps(p, q))) ||
+  changed(b).some(p => touched(a).some(q => overlaps(p, q)));
+
+const running = new Map<string, AbortController>();
+async function run(job: Job) {
+  const controller = new AbortController();
+  running.set(job.id, controller);
+  job.state = "running";
+  try {
     try {
-      try {
-        save();
-      } catch (err) {
-        throw new Error(`Not started, could not write the journal: ${err}`);
-      }
-      await execute(job, running.signal);
-      job.state = "done";
+      save();
     } catch (err) {
-      if (running.signal.aborted) job.state = "stopped";
-      else {
-        job.state = "failed";
-        job.errors.push(String(err));
-      }
+      throw new Error(`Not started, could not write the journal: ${err}`);
     }
-    delete job.stopping;
-    delete job.stats?.files;
-    delete job.stats?.transferring;
-    delete job.stats?.progressError;
-    job.finished = Date.now();
-    saveSoon();
+    await execute(job, controller.signal);
+    job.state = "done";
+  } catch (err) {
+    if (controller.signal.aborted) job.state = "stopped";
+    else {
+      job.state = "failed";
+      job.errors.push(String(err));
+    }
   }
-  running = undefined;
+  delete job.stopping;
+  delete job.stats?.files;
+  delete job.stats?.transferring;
+  delete job.stats?.progressError;
+  job.finished = Date.now();
+  running.delete(job.id);
+  saveSoon();
+}
+
+// Starts queued jobs in order while there are free slots. One that shares
+// paths with an earlier unfinished job waits, so the outcome is the same as
+// running them one by one.
+export function drain() {
+  const earlier: Job[] = [];
+  for (const job of jobs) {
+    if (running.size >= config.values.parallelJobs) return;
+    if (!isActive(job)) continue;
+    if (job.state === "queued" && !earlier.some(other => conflict(other, job))) void run(job).then(drain);
+    earlier.push(job);
+  }
 }
 
 export function stop(ids: Set<string>) {
@@ -97,7 +113,7 @@ export function stop(ids: Set<string>) {
   for (const job of active) {
     if (job.state === "running") {
       job.stopping = true;
-      running?.abort();
+      running.get(job.id)?.abort();
       revision++;
     }
   }
@@ -115,6 +131,7 @@ export function stop(ids: Set<string>) {
     }
     throw err;
   }
+  drain();
 }
 
 export function enqueue(requests: Request[], retried: Job[] = []) {
@@ -130,7 +147,7 @@ export function enqueue(requests: Request[], retried: Job[] = []) {
     jobs.splice(-added.length);
     throw err;
   }
-  void drain();
+  drain();
   return added.map(j => j.id);
 }
 
@@ -161,5 +178,5 @@ export function recover() {
       saveSoon();
     }
   }
-  void drain();
+  drain();
 }

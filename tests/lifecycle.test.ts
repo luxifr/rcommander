@@ -63,6 +63,40 @@ test("stopping everything never starts a queued job", async t => {
   assert.equal(existsSync(join(root, "to/b")), false);
 });
 
+test("parallel jobs fill the free slots, follow the setting at once and stop separately", async t => {
+  const { root, api, until } = await setup(t, { settings: "parallelJobs: 2\n" });
+  const [first, second, third, fourth] = await copier(root, api)("a", "b", "c", "d");
+  for (const id of [first, second]) await until(id, job => job.stats?.bytes);
+  const { running, queued } = await api("status");
+  assert.deepEqual([running.map((job: Job) => job.id), queued], [[first, second], 2]);
+  const { file: values } = await api("config");
+  await api("config", { file: { ...values, parallelJobs: 3 }, overrides: [] }, "PUT");
+  assert.equal((await api(`jobs/${third}`)).state, "running");
+  assert.equal((await api(`jobs/${fourth}`)).state, "queued");
+  await api(`jobs/${second}/stop`, {});
+  assert.equal((await until(second, finished)).state, "stopped");
+  for (const id of [first, third, fourth]) assert.equal((await until(id, finished)).state, "done");
+  assert.equal(existsSync(join(root, "to/b")), false);
+});
+
+test("a job waits for earlier ones that use its paths while unrelated jobs overtake it", async t => {
+  const { root, api, until } = await setup(t, { env: { RCMD_PARALLEL_JOBS: "4" } });
+  mkdirSync(join(root, "from/set"));
+  writeFileSync(join(root, "from/set/big"), Buffer.alloc(size));
+  writeFileSync(join(root, "from/other"), "x");
+  const [copy] = await api("transfer", { action: "copy", destination: { remote: "to", path: "" },
+    sources: [{ remote: "from", path: "set", dir: true }] });
+  const [remove] = await api("delete", [{ remote: "from", path: "set/big", dir: false }]);
+  const [unrelated] = await api("delete", [{ remote: "from", path: "other", dir: false }]);
+  assert.equal((await until(unrelated, finished)).state, "done");
+  assert.equal((await api(`jobs/${copy}`)).state, "running");
+  assert.equal((await api(`jobs/${remove}`)).state, "queued");
+  assert.equal((await until(remove, finished)).state, "done");
+  assert.equal((await api(`jobs/${copy}`)).state, "done");
+  assert.equal(readFileSync(join(root, "to/set/big")).length, size);
+  assert.equal(existsSync(join(root, "from/set/big")), false);
+});
+
 test("bulk acknowledge clears flags for the selected failures only", async t => {
   const { api, until } = await setup(t);
   const ids: string[] = await api("delete", ["x", "y", "z"].map(path => ({ remote: "from", path, dir: false })));

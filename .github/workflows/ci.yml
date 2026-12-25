@@ -37,8 +37,22 @@ jobs:
           if-no-files-found: ignore
   image:
     runs-on: ubuntu-latest
-    timeout-minutes: 15
+    timeout-minutes: 30
     steps:
       - uses: actions/checkout@v7
       - run: docker build -t rcommander:local .
       - run: sh scripts/check-image.sh
+      - id: trivy_version
+        run: echo "version=$(cat scripts/trivy-version)" >> "$GITHUB_OUTPUT"
+      - uses: aquasecurity/setup-trivy@e07451d2e059ed86c2870430ea286b3a9e0bf241
+        with:
+          version: v${{ steps.trivy_version.outputs.version }}
+          cache: true
+      - name: Generate SBOM and scan image
+        run: sh scripts/scan-image.sh
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: image-scan
+          path: .data/image-scan
+          if-no-files-found: warn

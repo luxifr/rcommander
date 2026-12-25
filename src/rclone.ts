@@ -281,7 +281,7 @@ export async function execute(job: Job, signal: AbortSignal) {
     }
   } catch (err) {
     // The start request may have reached rclone even if its reply did not.
-    // Never let the next job begin while this one could still be running.
+    // Never free its slot, or the paths it uses, while it could still be running.
     if (!finished) await insist(job, "job/stopgroup", { group: job.id });
     throw err;
   }
