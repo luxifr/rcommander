@@ -158,7 +158,7 @@ function Commander({ initial, remotes }: { initial: Config; remotes: string[] })
       case "Mkdir": show({ title, place: current.place }); break;
       case "Delete": show({ title, sources: mobile ? basket : current.sources, basket: mobile }); break;
       case "Copy": case "Move":
-        show({ title, sources: mobile ? basket : current.sources, destination: mobile ? current.place : other.place, basket: mobile });
+        show({ title, sources: mobile ? basket : current.sources, destination: other.place, basket: mobile });
         break;
       default: show({ title });
     }
@@ -238,7 +238,7 @@ function Commander({ initial, remotes }: { initial: Config; remotes: string[] })
     <nav className="keys">
       {keys.map((action, i) => (!mobile || ["Basket", "Copy", "Move", "Mkdir", "Delete"].includes(action)) &&
         <button key={action} disabled={disabled(action)} onClick={() => invoke(action)}>
-          {!mobile && <kbd>F{i + 1}</kbd>}{action}{mobile && (action === "Copy" || action === "Move") && " here"}
+          {!mobile && <kbd>F{i + 1}</kbd>}{action}{mobile && (action === "Copy" || action === "Move") && ` to ${side ? "A" : "B"}`}
         </button>)}
     </nav>
     {modal && <Dialog key={modal.title} title={modal.title} close={() => { if (!busy) show(); }} error={error}>

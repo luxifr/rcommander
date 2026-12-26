@@ -22,7 +22,7 @@ function Mobile() {
     <h3>Browse</h3>
     <p>Tap a folder to open it or a file to preview it. Switch between the two locations with the A and B tabs.</p>
     <h3>Copy and move</h3>
-    <p>Tick boxes to collect files and folders in the basket, even from different places. Then open the destination and tap Copy here or Move here.</p>
+    <p>Tick boxes to collect files and folders in the basket, even from different places. The Copy and Move buttons send them to the folder open in the other tab. To use the folder you are viewing instead, open the basket and tap Copy here or Move here.</p>
     <h3>Delete and rename</h3>
     <p>Delete permanently deletes the files and folders in the basket. To rename, put a single item in the basket, then open the basket and tap Rename.</p>
     <h3>Bookmarks and history</h3>

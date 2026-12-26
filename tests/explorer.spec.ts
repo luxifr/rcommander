@@ -125,7 +125,7 @@ test("mobile returns to the selected tab and keeps the basket when revisiting", 
   await page.goto("about:blank");
   await page.goto("/");
   await expect(page.getByLabel("Remote B")).toHaveText("Archive:");
-  await page.getByText("Copy here").click();
+  await page.getByText("Copy to A").click();
   await expect(page.getByRole("dialog")).toContainText("Workspace:folder/nested.txt");
   await page.reload();
   await expect(page.getByRole("dialog")).toHaveCount(0);
@@ -143,7 +143,7 @@ test("a removed remote resets only the affected pane and drops its basket entrie
   await page.route("**/api/remotes", route => route.fulfill({ json: ["Archive"] }));
   await page.reload();
   await expect(page.getByLabel("Filter B")).toHaveValue("photos");
-  await expect(page.getByText("Copy here")).toBeDisabled();
+  await expect(page.getByText("Copy to A")).toBeDisabled();
   await page.getByText("A · Archive:").click();
   await expect(page.getByText("Empty directory")).toBeVisible();
   await expect(page.getByRole("button", { name: "Parent directory (Backspace)" })).toBeDisabled();
@@ -193,7 +193,8 @@ test.describe("Bookmarks", () => {
     await page.getByLabel("Basket one.txt").click();
     await page.getByRole("button", { name: /^Bookmarks/ }).click();
     await page.locator(".jump").click();
-    await page.getByText("Copy here").click();
+    await page.getByRole("button", { name: "Basket", exact: true }).click();
+    await page.getByRole("button", { name: "Copy here" }).click();
     await expect(page.getByRole("dialog")).toContainText("Workspace:one.txt");
     await expect(page.getByRole("dialog")).toContainText("Archive:");
   });
@@ -230,7 +231,9 @@ test("mobile basket keeps sources across folders and remote switches", async ({ 
   await page.getByRole("button", { name: "folder", exact: true }).click();
   await page.getByLabel("Basket nested.txt").click();
   await page.getByText("B · Archive:").click();
-  await page.getByText("Move here").click();
+  await expect(page.getByText("Move to A")).toBeEnabled();
+  await page.getByText("A · Workspace:").click();
+  await page.getByText("Move to B").click();
   await expect(page.getByRole("dialog")).toContainText("Workspace:folder/nested.txt");
   const request = page.waitForRequest("**/api/transfer");
   await page.getByText("Confirm Move").click();
@@ -238,7 +241,7 @@ test("mobile basket keeps sources across folders and remote switches", async ({ 
   expect(body.action).toBe("move");
   expect(body.destination.remote).toBe("Archive");
   expect(body.sources).toHaveLength(2);
-  await expect(page.getByText("Move here")).toBeDisabled();
+  await expect(page.getByText("Move to B")).toBeDisabled();
 });
 
 test("clear history requires confirmation and excludes active and newly finished transfers", async ({ page }) => {
