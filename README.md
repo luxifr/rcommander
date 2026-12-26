@@ -5,7 +5,7 @@ UI](https://www.ff.bio/ui/evangelion).
 
 <p>
   <img src="docs/images/desktop.png" width="75%" alt="Desktop: two panes side by side with three marked files and a folder copy in progress below">
-  <img src="docs/images/mobile.png" width="21.6%" alt="Phone: one pane with two items in the basket and the same copy in progress">
+  <img src="docs/images/mobile.png" width="21.6%" alt="Phone: one pane with two marked items and the same copy in progress">
 </p>
 
 ## Run with Docker
@@ -30,10 +30,9 @@ to bypass it.
 ## Using the app
 
 Browse remotes in either pane, select files or folders, and choose a copy or
-move destination. Review the preflight summary before confirming. On touch
-screens, use the basket to collect sources across folders and remotes. Transfer
-progress and history are available in the app; its Help panel explains the
-controls and shortcuts.
+move destination. Review the preflight summary before confirming. On small
+screens, the two panes are tabs. Transfer progress and history are available in
+the app; its Help panel explains the controls and shortcuts.
 
 ## Feature Requests / Bug Reports
 
