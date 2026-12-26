@@ -4,7 +4,9 @@
 
 Choose a remote in either pane's header and browse its folders. On desktop,
 select files with the checkboxes or standard multi-selection; on touch screens,
-add sources to the basket, including from different folders and remotes. The
+tick the boxes. Each pane keeps its own selection, and opening another folder in
+it clears that selection. Copy and Move send the selection of the pane you are
+in to the folder in the other one, which is the other tab on small screens. The
 browser remembers pane locations and selections between visits.
 
 ## Copy, move, and delete

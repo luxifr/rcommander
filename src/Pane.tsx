@@ -103,14 +103,12 @@ interface PaneProps {
   activate: () => void;
   remotes: string[];
   mobile: boolean;
-  basket: Source[];
-  toggleBasket: (item: Entry) => void;
   open: (item: Entry) => void;
   drop: (dest: Place, move: boolean) => void;
   drag: (items: Source[]) => void;
 }
 
-export function Pane({ pane: p, label, active, activate, remotes, mobile, basket, toggleBasket, open, drag, drop, children, saveScroll }: PaneProps) {
+export function Pane({ pane: p, label, active, activate, remotes, mobile, open, drag, drop, children, saveScroll }: PaneProps) {
   const [over, setOver] = useState(false);
   const tooltip = useOverflowTooltip();
   const crumbs = useRef<HTMLDivElement>(null);
@@ -132,8 +130,7 @@ export function Pane({ pane: p, label, active, activate, remotes, mobile, basket
   }, [p.loading, p.error, p.place, p.current?.path, p.steps]);
   const parts = p.place.path.split("/").filter(Boolean);
   const folders = p.rows.filter(f => f.dir).length;
-  const basketPaths = new Set(basket.map(address));
-  const all = p.rows.length > 0 && (mobile ? p.rows.every(f => basketPaths.has(address(f))) : p.selected.length === p.rows.length);
+  const all = p.rows.length > 0 && p.selected.length === p.rows.length;
   const selectAll = () => p.mark(all ? [] : p.rows.map(f => f.path));
   function allowDrop(e: DragEvent) {
     if (!e.dataTransfer.types.includes("application/x-rcommander")) return;
@@ -170,10 +167,7 @@ export function Pane({ pane: p, label, active, activate, remotes, mobile, basket
       </label>
     </div>
     <div className="columns grid">
-      <IconButton tip={mobile ? "Toggle visible files in basket" : "Select all"} onClick={() => {
-        if (!mobile) selectAll();
-        else for (const f of p.rows) if (all || !basketPaths.has(address(f))) toggleBasket(f);
-      }}><span className="box">{all && <Check />}</span></IconButton>
+      <IconButton tip="Select all" onClick={selectAll}><span className="box">{all && <Check />}</span></IconButton>
       {(["name", "size", "modified"] as const).map(column =>
         <button key={column} onClick={() => {
           p.setSort({ column, sign: column === p.sort.column && p.sort.sign === 1 ? -1 : 1 }); p.point(0);
@@ -190,7 +184,7 @@ export function Pane({ pane: p, label, active, activate, remotes, mobile, basket
         : !p.rows.length && <div className="message">{p.loading ? "Reading remote…" : p.filter ? "No matches" : "Empty directory"}</div>}
       <div className="rows" ref={view.body} style={view.style}>{p.rows.slice(view.first, view.last).map((f, offset) => {
         const i = view.first + offset;
-        const marked = mobile ? basketPaths.has(address(f)) : p.marks.has(f.path);
+        const marked = p.marks.has(f.path);
         return <div key={f.path} className={`grid file ${i % 2 ? "even" : ""} ${marked ? "marked" : ""} ${p.index === i ? "cursor" : ""}`}
           draggable={!mobile} onDragStart={e => {
             e.dataTransfer.setData("application/x-rcommander", address(f));
@@ -199,8 +193,8 @@ export function Pane({ pane: p, label, active, activate, remotes, mobile, basket
             p.point(i);
             if (!marked) p.mark([f.path]);
           }} onDragEnd={() => drag([])}>
-          <button aria-label={`${mobile ? "Basket" : "Mark"} ${f.name}`} aria-pressed={marked} tabIndex={-1}
-            onClick={() => { p.point(i); if (mobile) toggleBasket(f); else p.toggle(f); }}>
+          <button aria-label={`Mark ${f.name}`} aria-pressed={marked} tabIndex={-1}
+            onClick={() => { p.point(i); p.toggle(f); }}>
             <span className="box">{marked && <Check />}</span>
           </button>
           <TooltipTrigger className="item" controller={tooltip.controller} payload={f.name} tabIndex={-1} onClick={e => {
@@ -220,7 +214,7 @@ export function Pane({ pane: p, label, active, activate, remotes, mobile, basket
     {tooltip.content}
     <footer className="summary">
       <span>{folders} {folders === 1 ? "dir" : "dirs"} · {p.rows.length - folders} {p.rows.length - folders === 1 ? "file" : "files"}</span>
-      <b>{mobile || !p.selected.length ? bytes(p.rows.reduce((n, f) => n + Math.max(0, f.size), 0)) : `${p.selected.length} marked`}</b>
+      <b>{!p.selected.length ? bytes(p.rows.reduce((n, f) => n + Math.max(0, f.size), 0)) : `${p.selected.length} marked`}</b>
     </footer>
   </section>;
 }

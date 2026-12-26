@@ -116,34 +116,29 @@ test("returning to the explorer restores both views and matches the cursor by pa
   await expect.poll(() => a.getByLabel("Files A").evaluate(node => node.scrollTop)).toBe(500);
 });
 
-test("mobile returns to the selected tab and keeps the basket when revisiting", async ({ page }) => {
+test("mobile returns to the selected tab and keeps the marks of both", async ({ page }) => {
   await page.setViewportSize({ width: 360, height: 740 });
   await page.goto("/");
   await page.getByRole("button", { name: "folder", exact: true }).click();
-  await page.getByLabel("Basket nested.txt").click();
+  await page.getByLabel("Mark nested.txt").click();
   await page.getByText("B · Archive:").click();
   await page.goto("about:blank");
   await page.goto("/");
   await expect(page.getByLabel("Remote B")).toHaveText("Archive:");
-  await page.getByText("Copy to A").click();
-  await expect(page.getByRole("dialog")).toContainText("Workspace:folder/nested.txt");
-  await page.reload();
-  await expect(page.getByRole("dialog")).toHaveCount(0);
   await page.getByText("A · Workspace:").click();
-  await expect(page.getByLabel("Basket nested.txt")).toHaveAttribute("aria-pressed", "true");
+  await expect(page.getByLabel("Mark nested.txt")).toHaveAttribute("aria-pressed", "true");
 });
 
-test("a removed remote resets only the affected pane and drops its basket entries", async ({ page }) => {
+test("a removed remote resets only the affected pane", async ({ page }) => {
   await page.setViewportSize({ width: 360, height: 740 });
   await page.goto("/");
   await page.getByRole("button", { name: "folder", exact: true }).click();
-  await page.getByLabel("Basket nested.txt").click();
+  await page.getByLabel("Mark nested.txt").click();
   await page.getByText("B · Archive:").click();
   await page.getByLabel("Filter B").fill("photos");
   await page.route("**/api/remotes", route => route.fulfill({ json: ["Archive"] }));
   await page.reload();
   await expect(page.getByLabel("Filter B")).toHaveValue("photos");
-  await expect(page.getByText("Copy to A")).toBeDisabled();
   await page.getByText("A · Archive:").click();
   await expect(page.getByText("Empty directory")).toBeVisible();
   await expect(page.getByRole("button", { name: "Parent directory (Backspace)" })).toBeDisabled();
@@ -183,20 +178,20 @@ test.describe("Bookmarks", () => {
     await expect(b.getByRole("button", { name: "Bookmark current folder" })).toBeEnabled();
   });
 
-  test("mobile bookmark navigation keeps basket sources ready for the new destination", async ({ page }) => {
+  test("a bookmark opened in one mobile tab becomes the destination for the other", async ({ page }) => {
     await page.setViewportSize({ width: 360, height: 740 });
     await page.goto("/");
-    await page.getByText("B · Archive:").click();
+    await page.getByRole("button", { name: "folder", exact: true }).click();
     await page.getByRole("button", { name: "Bookmark current folder" }).click();
-    await expect(page.getByRole("button", { name: "Remove bookmark", exact: true })).toBeVisible();
-    await page.getByText("A · Workspace:").click();
-    await page.getByLabel("Basket one.txt").click();
+    await page.getByRole("button", { name: "Parent directory (Backspace)" }).click();
+    await page.getByLabel("Mark one.txt").click();
+    await page.getByText("B · Archive:").click();
     await page.getByRole("button", { name: /^Bookmarks/ }).click();
     await page.locator(".jump").click();
-    await page.getByRole("button", { name: "Basket", exact: true }).click();
-    await page.getByRole("button", { name: "Copy here" }).click();
+    await page.getByText("A · Workspace:").click();
+    await page.getByRole("button", { name: "Copy", exact: true }).click();
     await expect(page.getByRole("dialog")).toContainText("Workspace:one.txt");
-    await expect(page.getByRole("dialog")).toContainText("Archive:");
+    await expect(page.getByRole("dialog")).toContainText("To · Workspace:folder/");
   });
 });
 
@@ -223,25 +218,31 @@ test("desktop marks with Insert, switches panes and drags a selection", async ({
   expect(body.sources.map((s: { path: string }) => s.path)).toEqual(["one.txt", "two.txt"]);
 });
 
-test("mobile basket keeps sources across folders and remote switches", async ({ page }) => {
+test("mobile acts only on what is ticked in the visible pane and targets the other one", async ({ page }) => {
   await page.setViewportSize({ width: 360, height: 740 });
   await page.goto("/");
   await expect(page.locator(".pane")).toHaveCount(1);
-  await page.getByLabel("Basket one.txt").click();
-  await page.getByRole("button", { name: "folder", exact: true }).click();
-  await page.getByLabel("Basket nested.txt").click();
+  const action = (name: string) => page.locator(".keys").getByRole("button", { name, exact: true });
+  const enabled = async (names: string[]) => {
+    for (const name of ["Rename", "Copy", "Move", "Delete"]) await expect(action(name)).toBeEnabled({ enabled: names.includes(name) });
+  };
+  await expect(page.getByLabel("Mark one.txt")).toBeVisible();
+  await enabled([]);
+  await page.getByLabel("Mark one.txt").click();
+  await enabled(["Rename", "Copy", "Move", "Delete"]);
+  await page.getByLabel("Mark two.txt").click();
+  await enabled(["Copy", "Move", "Delete"]);
   await page.getByText("B · Archive:").click();
-  await expect(page.getByText("Move to A")).toBeEnabled();
+  await enabled([]);
   await page.getByText("A · Workspace:").click();
-  await page.getByText("Move to B").click();
-  await expect(page.getByRole("dialog")).toContainText("Workspace:folder/nested.txt");
+  await action("Move").click();
   const request = page.waitForRequest("**/api/transfer");
   await page.getByText("Confirm Move").click();
   const body = (await request).postDataJSON();
   expect(body.action).toBe("move");
-  expect(body.destination.remote).toBe("Archive");
-  expect(body.sources).toHaveLength(2);
-  await expect(page.getByText("Move to B")).toBeDisabled();
+  expect(body.destination).toEqual({ remote: "Archive", path: "" });
+  expect(body.sources.map((s: { path: string }) => s.path)).toEqual(["one.txt", "two.txt"]);
+  await enabled([]);
 });
 
 test("clear history requires confirmation and excludes active and newly finished transfers", async ({ page }) => {
@@ -1050,7 +1051,7 @@ test("choosing a remote with the keyboard leaves the file list alone", async ({ 
 test("help links the repository and shows keys only where there is a keyboard", async ({ page }) => {
   await page.goto("/");
   const dialog = page.getByRole("dialog");
-  for (const [width, shown, hidden] of [[1395, "Shift+F6", "Copy here"], [390, "Copy here", "Shift+F6"]] as const) {
+  for (const [width, shown, hidden] of [[1395, "Shift+F6", "other tab"], [390, "other tab", "Shift+F6"]] as const) {
     await page.setViewportSize({ width, height: 740 });
     await page.getByRole("button", { name: "Help (F1)" }).click();
     await expect(dialog).toContainText(shown);

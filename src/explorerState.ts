@@ -1,6 +1,6 @@
 import { useCallback, useLayoutEffect, useRef } from "react";
 import { z } from "zod";
-import { location, source, type Settings, type Source } from "./model";
+import { location, type Settings } from "./model";
 
 const key = "rcommander.explorer.v1";
 const pane = z.object({
@@ -14,25 +14,25 @@ const pane = z.object({
 });
 export type PaneView = z.infer<typeof pane>;
 const explorer = z.object({
-  left: pane, right: pane, side: z.literal([0, 1]), basket: z.array(source),
+  left: pane, right: pane, side: z.literal([0, 1]),
 });
 
 export function readExplorer(remotes: string[], settings: Settings) {
   try {
     const raw = localStorage.getItem(key);
     if (!raw) return;
-    const { left, right, side, basket } = explorer.parse(JSON.parse(raw));
+    const { left, right, side } = explorer.parse(JSON.parse(raw));
     return {
       left: left.startup === settings.leftRemote && remotes.includes(left.place.remote) ? left : undefined,
       right: right.startup === settings.rightRemote && remotes.includes(right.place.remote) ? right : undefined,
-      side, basket: basket.filter(item => remotes.includes(item.remote)),
+      side,
     };
   } catch (error) {
     console.warn("Could not restore explorer state", error);
   }
 }
 
-export function useSaveExplorer(left: () => PaneView, right: () => PaneView, side: number, basket: Source[]) {
+export function useSaveExplorer(left: () => PaneView, right: () => PaneView, side: number) {
   const timer = useRef<number | undefined>(undefined);
   const save = useCallback(() => {
     clearTimeout(timer.current);
@@ -40,13 +40,11 @@ export function useSaveExplorer(left: () => PaneView, right: () => PaneView, sid
     const a = left(), b = right();
     if (!a.place.remote || !b.place.remote) return;
     try {
-      localStorage.setItem(key, JSON.stringify({
-        left: a, right: b, side, basket: basket.map(({ remote, path, dir }) => ({ remote, path, dir })),
-      }));
+      localStorage.setItem(key, JSON.stringify({ left: a, right: b, side }));
     } catch (error) {
       console.warn("Could not save explorer state", error);
     }
-  }, [left, right, side, basket]);
+  }, [left, right, side]);
 
   const schedule = useCallback(() => {
     clearTimeout(timer.current);

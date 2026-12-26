@@ -82,7 +82,7 @@ try {
   });
   await capture(browser, base, "mobile", { viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true }, async page => {
     await page.getByRole("button", { name: "Photos", exact: true }).tap();
-    for (const item of ["2026 Iceland", "aurora-timelapse.mp4"]) await page.getByLabel(`Basket ${item}`).tap();
+    for (const item of ["2026 Iceland", "aurora-timelapse.mp4"]) await page.getByLabel(`Mark ${item}`).tap();
   });
 } finally {
   await browser.close();
