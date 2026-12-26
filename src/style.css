@@ -28,7 +28,7 @@ body { margin: 0; }
 .eu-shell.console, .eu-shell.console[data-fui] { font: 400 var(--text)/1.25 var(--eva-mono); }
 .console[data-density="compact"] { --row: 1.6em; }
 .console[data-density="comfortable"] { --row: 2.6em; }
-button, input, select {
+button, input {
   color: inherit;
   border: 0;
   border-radius: 0;
@@ -37,10 +37,10 @@ button, input, select {
   min-width: 0;
   padding: 0;
 }
-button, select, summary { cursor: pointer; }
+button, summary { cursor: pointer; }
 button, .check, summary { display: inline-flex; align-items: center; justify-content: center; gap: 6px; }
 button:disabled { opacity: .42; cursor: default; }
-button:focus-visible, select:focus-visible, input:focus-visible, summary:focus-visible {
+button:focus-visible, input:focus-visible, summary:focus-visible {
   outline: 2px solid var(--eu-mint);
   outline-offset: -2px;
 }
@@ -91,9 +91,11 @@ main { flex: 1; min-height: 0; display: grid; grid-template-columns: repeat(2, m
   text-align: center;
   font: 700 18px/22px var(--eva-telop);
 }
-.remote select { flex: 1; font: 700 1.38em/1.2 var(--eva-telop); height: 100%; margin-right: 10px; }
-option { background: var(--eu-bg); color: var(--eu-ink); }
-.remote button { width: 43px; height: 100%; border-left: 1px solid color-mix(in srgb, currentColor 30%, transparent); }
+.console .remote .eu-select-trigger { flex: 1; width: auto; font: 700 1.38em/1.2 var(--eva-telop); height: 100%; padding: 0 10px 0 0; border: 0; background: none; color: inherit; }
+.eu-select-trigger { gap: 8px; }
+.eu-select-trigger > span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.eu-select-content { max-width: calc(100vw - 16px); max-height: min(50dvh, var(--available-height)); overflow: auto; }
+.remote > button:not(.eu-select-trigger) { width: 43px; height: 100%; border-left: 1px solid color-mix(in srgb, currentColor 30%, transparent); }
 .remote svg, .top svg { font-size: 17px; }
 .path { position: relative; height: 36px; flex: none; color: var(--eu-ink); }
 .path button { height: 100%; color: var(--hot); padding: 0 9px; white-space: nowrap; }
@@ -167,6 +169,7 @@ option { background: var(--eu-bg); color: var(--eu-ink); }
 .summary b { color: var(--hot); font-weight: 400; }
 .monitor { cursor: pointer; border: 1px solid var(--line); background: var(--eu-surface); }
 .monitor .monitor-bar { width: 100%; justify-content: flex-start; text-align: left; }
+.eu-tooltip.tip { white-space: pre-line; overflow-wrap: anywhere; font-size: max(12px, .88em); }
 .eu-tooltip.overflow-tooltip {
   max-width: min(72ch, 100vw - 16px);
   overflow-wrap: anywhere;
@@ -243,16 +246,15 @@ h3 { color: var(--hot); font-size: 1.15em; }
 .body > :first-child { margin-top: 16px; }
 .actions { flex-wrap: wrap; gap: 10px; justify-content: flex-end; margin-top: 16px; }
 .history-tools { display: flex; align-items: center; justify-content: flex-end; flex-wrap: wrap; gap: 8px; }
-.history-tools .check { margin-right: auto; }
+.history-tools .eu-toggle { margin-right: auto; min-height: 36px; }
 .preflight { display: grid; gap: 6px; border: 1px solid var(--line); background: var(--soft); padding: 10px 12px; margin: 12px 0; overflow-wrap: anywhere; }
 .preflight pre { margin: 6px 0 0; max-height: 25dvh; overflow: auto; }
-.retry-line { display: flex; align-items: center; gap: 10px; min-height: 36px; padding: 8px 0; border-bottom: 1px solid var(--dim); }
-.retry-line input { flex: none; }
+.retry-line { display: flex; align-items: center; justify-content: flex-start; gap: 10px; min-height: 36px; padding: 8px 0; border-bottom: 1px solid var(--dim); }
 .retry-line b { flex: none; width: 4.5em; text-transform: uppercase; font-weight: 400; }
 .retry-line span { min-width: 0; overflow-wrap: anywhere; }
 dialog .eu-btn { min-height: 36px; font-size: 15px; }
 dialog > .problem { background: var(--soft); padding: 12px; white-space: pre-wrap; max-height: 25dvh; overflow: auto; }
-.basket-line, .setting, article, dl div { border-bottom: 1px solid var(--dim); padding: 8px 0; }
+.basket-line, article, dl div { border-bottom: 1px solid var(--dim); padding: 8px 0; }
 .basket-line { justify-content: space-between; }
 .basket-line button { min-width: 36px; color: var(--hot); }
 dialog:has(.history-tools) { width: min(var(--history-width), 100vw - 2 * var(--pad)); }
@@ -284,17 +286,38 @@ summary, dt { color: var(--hot); }
 pre { font: inherit; white-space: pre-wrap; padding: 12px; background: var(--soft); }
 dl div { display: grid; grid-template-columns: 1fr 1fr; }
 dd { margin: 0; }
-.setting { display: grid; grid-template-columns: 1fr auto; gap: 10px; }
-.setting label { display: flex; align-items: center; justify-content: space-between; gap: 6px; }
-.setting .override { font-size: .86em; color: var(--eu-muted); }
-.setting small { grid-column: 1 / -1; }
-dialog :is(input:not([type=checkbox]), select) { border: 1px solid var(--line); padding: 6px; width: 100%; }
-.setting :is(input:not([type=checkbox]), select) { width: 46%; }
-input[type=checkbox] { width: 17px; height: 17px; cursor: pointer; }
+.settings fieldset { border: 1px solid var(--line); margin: 0 0 14px; padding: 2px 12px 6px; min-width: 0; }
+.settings legend { color: var(--hot); font: 700 1.1em/1.1 var(--eva-telop); letter-spacing: .045em; text-transform: uppercase; padding: 0 6px; }
+.setting { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.5fr); align-items: center; gap: 4px 14px; min-height: 42px; padding: 5px 0; }
+.setting + .setting { border-top: 1px solid var(--dim); }
+.setting-name { justify-self: start; text-align: left; cursor: help; text-decoration: underline dotted var(--eu-muted); text-underline-offset: 4px; }
+.setting > :nth-child(2) { justify-self: end; }
+.setting > :is(.slider, .eu-select-trigger, .eu-input-group) { width: 100%; }
+.setting > small { grid-column: 1 / -1; }
+.slider { display: flex; align-items: center; gap: 12px; }
+.slider .eu-ctrl-val { flex: none; min-width: 4.6em; font-size: 1em; }
+/* The slider centers its thumb by itself. The EVA styles would shift it a second time. */
+.console .eu-slider-thumb { transform: none; }
+.eu-slider-thumb:has(:focus-visible) { outline: 2px solid var(--eu-mint); outline-offset: 2px; }
+.console .eu-switch { display: block; flex: none; }
+.eu-check-box { flex: none; }
+.eu-check-ind svg.lucide { display: block; width: 14px; height: 14px; stroke-width: 3; }
+.console .eu-input { font: inherit; }
+.console :is(.eu-seg-item, .eu-select-item, .eu-toggle) { font-size: .95em; }
+.setting .eu-select-trigger { font-size: 1em; }
+.settings [data-disabled], .settings :disabled { cursor: not-allowed; }
+.settings :is(.eu-slider, .eu-seg)[data-disabled] { opacity: .5; }
+.body a { display: inline-flex; align-items: center; gap: 6px; color: var(--hot); }
 @media (hover: hover) and (pointer: fine) {
-  button:not(:disabled):hover, .file:not(.cursor):hover { background: color-mix(in srgb, currentColor 10%, transparent); }
+  button:not(:disabled, [aria-checked=true], [data-pressed]):hover, .file:not(.cursor):hover { background: color-mix(in srgb, currentColor 10%, transparent); }
   .keys button:not(:disabled):hover { background: var(--eu-mint); }
   .file button:hover { background: none; }
+  /* These are filled, with text that only reads on the fill. */
+  .console .eu-btn:is([data-variant=primary], [data-variant=emergency]):not(:disabled):hover {
+    --fill: var(--hot);
+    border-color: var(--fill); color: var(--fill); background: color-mix(in srgb, var(--fill) 10%, var(--eu-surface));
+  }
+  .console .eu-btn[data-variant=emergency]:not(:disabled):hover { --fill: var(--warning); }
 }
 @media (prefers-reduced-motion: no-preference) {
   .spin { animation: spin 1s linear infinite; }
@@ -316,7 +339,9 @@ input[type=checkbox] { width: 17px; height: 17px; cursor: pointer; }
   .remote, .path, .remote button, .keys button, .top button, dialog .eu-btn, .basket-line button { min-height: 44px; }
   .box { width: 20px; height: 20px; }
   .columns { height: 38px; }
-  input[type=checkbox] { width: 22px; height: 22px; }
+  .eu-check-box { width: 22px; height: 22px; }
+  .eu-seg-item, .eu-toggle.eu-toggle, .setting-name, .eu-slider-ctrl, .eu-select-item, .setting > .eu-select-trigger, .eu-input { min-height: 44px; }
+  .eu-slider-ctrl { display: flex; align-items: center; }
 }
 @media (max-width: 800px) {
   .console { --pad: 6px; gap: 6px; padding-bottom: max(6px, env(safe-area-inset-bottom)); }
@@ -349,8 +374,8 @@ input[type=checkbox] { width: 17px; height: 17px; cursor: pointer; }
   .job-side { gap: 6px; }
   .job-side .eu-btn { width: 44px; min-height: 44px; padding: 0; }
   .job-side .label, .monitor-bar:has(.overall) :is(strong span, .overall span, .word) { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
-  .setting { grid-template-columns: 1fr; gap: 4px; }
-  .setting .override { justify-content: start; }
+  .setting:not(:has(> .eu-switch)) { grid-template-columns: minmax(0, 1fr); }
+  .setting > .eu-seg { justify-self: start; }
   .body { padding-inline: 12px; }
 }
 @media (max-height: 520px) {

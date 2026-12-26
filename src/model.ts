@@ -29,7 +29,6 @@ export const envName = (key: Key) => `RCMD_${key.replace(/[A-Z]/g, c => `_${c}`)
 export interface Config {
   values: Settings;
   file: Settings;
-  overrides: Key[];
   environment: Partial<Record<Key, string>>;
 }
 

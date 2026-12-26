@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import { EvaProgress } from "./components/evangelion/progress";
 import { api, bytes } from "./client";
 import type { Preflight, Transfer } from "./model";
 
@@ -14,7 +15,11 @@ export function PreflightSummary({ action, sources, destination }: Transfer) {
     return () => closed.abort();
   }, [action, sources, destination]);
   if (error) return <div className="problem preflight">Could not check ahead: {error}</div>;
-  if (!report) return <div className="preflight" role="status">Checking both sides… You can confirm without waiting.</div>;
+  if (!report) return <div className="preflight" role="status">
+    Checking both sides: counting files and adding up sizes…
+    <EvaProgress aria-label="Checking both sides" size="sm" indeterminate />
+    <small>You can confirm without waiting.</small>
+  </div>;
   const { files, same, conflicts, examples, missing, unknownSizes, overwrite } = report;
   return <div className="preflight" role="status">
     <strong>{count(files, "file")} to {action} · {bytes(report.bytes)}{unknownSizes > 0 && ` + ${unknownSizes} of unknown size`}</strong>

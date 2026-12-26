@@ -70,7 +70,7 @@ test("parallel jobs fill the free slots, follow the setting at once and stop sep
   const { running, queued } = await api("status");
   assert.deepEqual([running.map((job: Job) => job.id), queued], [[first, second], 2]);
   const { file: values } = await api("config");
-  await api("config", { file: { ...values, parallelJobs: 3 }, overrides: [] }, "PUT");
+  await api("config", { file: { ...values, parallelJobs: 3 } }, "PUT");
   assert.equal((await api(`jobs/${third}`)).state, "running");
   assert.equal((await api(`jobs/${fourth}`)).state, "queued");
   await api(`jobs/${second}/stop`, {});
@@ -195,7 +195,7 @@ test("preflight predicts what the transfer then does, including immutable timest
   assert.equal((await until(single, finished)).state, "done");
 
   const { file: values } = await api("config");
-  await api("config", { file: { ...values, overwrite: true }, overrides: [] }, "PUT");
+  await api("config", { file: { ...values, overwrite: true } }, "PUT");
   const replacing = await api("preflight", { ...request, sources: request.sources.slice(0, 1) });
   assert.deepEqual([replacing.files, replacing.same, replacing.conflicts, replacing.examples], [1, 3, 1, ["set/differs"]]);
 });
