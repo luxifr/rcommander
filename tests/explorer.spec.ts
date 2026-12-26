@@ -1078,7 +1078,7 @@ test("appearance settings apply at once and are undone unless saved", async ({ p
     expect(await accent()).toBe("#12ab34");
   };
   // Escape in a filled text field only clears it.
-  for (const close of [() => dialog.getByRole("button", { name: "Close (Esc)" }).click(), () => dialog.getByRole("radio", { name: "Mono" }).press("Escape")]) {
+  for (const close of [() => dialog.getByRole("button", { name: "Close (Esc)" }).click(), () => page.mouse.click(5, 5), () => dialog.getByRole("radio", { name: "Mono" }).press("Escape")]) {
     await edit();
     await close();
     await expect(dialog).toHaveCount(0);
@@ -1092,4 +1092,24 @@ test("appearance settings apply at once and are undone unless saved", async ({ p
   await expect(dialog).toHaveCount(0);
   await expect(shell).toHaveAttribute("data-theme", "mono");
   expect(await accent()).toBe("#12ab34");
+});
+
+test("a click outside closes a dialog, but not a drag out of it or a click that closes a list", async ({ page }) => {
+  await page.goto("/");
+  await page.getByRole("button", { name: "Settings (F9)" }).click();
+  const dialog = page.getByRole("dialog");
+  await dialog.getByText("Shared by everyone").hover();
+  await page.mouse.down();
+  await page.mouse.move(5, 5);
+  await page.mouse.up();
+  await expect(dialog).toBeVisible();
+  await dialog.locator("h2").click();
+  await expect(dialog).toBeVisible();
+  await dialog.getByRole("combobox", { name: "Pane A starts at" }).click();
+  await expect(page.getByRole("option", { name: "Archive" })).toBeVisible();
+  await page.mouse.click(5, 5);
+  await expect(page.getByRole("option")).toHaveCount(0);
+  await expect(dialog).toBeVisible();
+  await page.mouse.click(5, 5);
+  await expect(dialog).toHaveCount(0);
 });

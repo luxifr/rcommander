@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { useEffect, useMemo, useRef, useState, type MouseEvent, type ReactNode } from "react";
 import { createRoot } from "react-dom/client";
 import { ArrowLeftRight, ChevronRight, CircleHelp, Settings2, ShoppingBasket, X } from "lucide-react";
 import { EvaShell } from "./components/evangelion/shell";
@@ -30,13 +30,22 @@ function Dialog({ title, close, children, error }: {
   title: string; close: () => void; children: ReactNode; error: string;
 }) {
   const dialog = useRef<HTMLDialogElement>(null);
+  const pressedOutside = useRef(false);
+  // The backdrop belongs to the dialog element, so only the position tells them apart.
+  function outside(e: MouseEvent) {
+    const box = e.currentTarget.getBoundingClientRect();
+    return e.target === e.currentTarget &&
+      (e.clientX < box.left || e.clientX > box.right || e.clientY < box.top || e.clientY > box.bottom);
+  }
   useEffect(() => {
     const element = dialog.current!;
     element.showModal();
     // Browsers would focus the close button and may draw a focus ring on it.
     (element.querySelector<HTMLElement>("[data-autofocus]") ?? element).focus();
   }, []);
-  return <dialog ref={dialog} tabIndex={-1} onCancel={e => { e.preventDefault(); close(); }} aria-label={title}>
+  return <dialog ref={dialog} tabIndex={-1} onCancel={e => { e.preventDefault(); close(); }} aria-label={title}
+    onPointerDown={e => { pressedOutside.current = outside(e); }}
+    onClick={e => { if (pressedOutside.current && outside(e)) close(); }}>
     <TipProvider>
       <header><h2>{title}</h2><IconButton tip="Close (Esc)" onClick={close}><X /></IconButton></header>
       {error && <div role="alert" className="problem">{error}</div>}
