@@ -1056,3 +1056,40 @@ test("help links the repository and shows keys only where there is a keyboard", 
     await page.keyboard.press("Escape");
   }
 });
+
+test("appearance settings apply at once and are undone unless saved", async ({ page }) => {
+  let file = defaults;
+  await page.route("**/api/config", route => {
+    if (route.request().method() === "PUT") file = route.request().postDataJSON().file;
+    return route.fulfill({ json: { values: file, file, environment: {} } });
+  });
+  await page.goto("/");
+  const shell = page.locator(".eu-shell");
+  const dialog = page.getByRole("dialog");
+  const accent = () => shell.evaluate(el => (el as HTMLElement).style.getPropertyValue("--eu-accent"));
+  const edit = async () => {
+    await page.getByRole("button", { name: "Settings (F9)" }).click();
+    await dialog.getByRole("radio", { name: "Mono" }).click();
+    await dialog.getByRole("radio", { name: "Compact" }).click();
+    await dialog.getByRole("textbox", { name: "Accent color" }).fill("#12ab34");
+    await dialog.getByRole("textbox", { name: "Accent color" }).fill("#12ab3");
+    await expect(shell).toHaveAttribute("data-theme", "mono");
+    await expect(shell).toHaveAttribute("data-density", "compact");
+    expect(await accent()).toBe("#12ab34");
+  };
+  // Escape in a filled text field only clears it.
+  for (const close of [() => dialog.getByRole("button", { name: "Close (Esc)" }).click(), () => dialog.getByRole("radio", { name: "Mono" }).press("Escape")]) {
+    await edit();
+    await close();
+    await expect(dialog).toHaveCount(0);
+    await expect(shell).toHaveAttribute("data-theme", "amber");
+    await expect(shell).toHaveAttribute("data-density", "auto");
+    expect(await accent()).toBe("");
+  }
+  await edit();
+  await dialog.getByRole("textbox", { name: "Accent color" }).fill("#12ab34");
+  await dialog.getByRole("button", { name: "Save YAML" }).click();
+  await expect(dialog).toHaveCount(0);
+  await expect(shell).toHaveAttribute("data-theme", "mono");
+  expect(await accent()).toBe("#12ab34");
+});

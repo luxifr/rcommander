@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { Input, InputClear, InputGroup } from "@ui-sdk/react/input";
-import { envName, keys, type Config, type Key, type Settings } from "./model";
+import { envName, keys, settings, type Config, type Key, type Settings } from "./model";
 import { EvaSegments, EvaSelect, EvaSlider, EvaSwitch, type Option, type Range } from "./controls";
 import { TipButton, TipProvider } from "./Tip";
 
@@ -43,15 +43,19 @@ const fields: Record<Key, Field> = {
   sound: { group: "Monitoring", label: "Sound cues", hint: "Play sounds for actions and failed transfers." },
 };
 
-export function SettingsForm({ config, save, remotes, busy }: {
-  config: Config; save: (file: Settings) => void; remotes: string[]; busy: boolean;
+export function SettingsForm({ config, save, preview, remotes, busy }: {
+  config: Config; save: (file: Settings) => void; preview: (change: Partial<Settings>) => void; remotes: string[]; busy: boolean;
 }) {
   const [file, setFile] = useState(config.file);
   function control(key: Key) {
     const { label, options, range } = fields[key];
     const pinned = config.environment[key] !== undefined;
     const value = (pinned ? config.values : file)[key];
-    const change = (next: string | number | boolean) => setFile(old => ({ ...old, [key]: next }));
+    const change = (next: string | number | boolean) => {
+      setFile(old => ({ ...old, [key]: next }));
+      // A color is invalid while it is being typed. Keep showing the last valid one.
+      if (fields[key].group === "Appearance" && settings.shape[key].safeParse(next).success) preview({ [key]: next });
+    };
     const common = { label, change, disabled: pinned };
     if (typeof value === "boolean") return <EvaSwitch {...common} value={value} />;
     if (typeof value === "number") return key === "historyWidth"
@@ -68,7 +72,7 @@ export function SettingsForm({ config, save, remotes, busy }: {
   }
   return <TipProvider toggleable>
     <form className="settings" onSubmit={e => { e.preventDefault(); save(file); }}>
-      <p>Shared by everyone using this server. Environment variables always win over settings saved here.</p>
+      <p>Shared by everyone using this server. Environment variables always win over settings saved here. Appearance changes show at once, but are only kept when you save.</p>
       {groups.map(group => <fieldset key={group}>
         <legend>{group}</legend>
         {keys.filter(key => fields[key].group === group).map(key => {

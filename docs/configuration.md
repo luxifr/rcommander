@@ -21,6 +21,9 @@ theme: modern
 transfers: 2
 ```
 
+Appearance changes in the Settings panel show immediately in your browser. They
+are undone if you close the panel without saving.
+
 The Settings panel shows settings that come from the environment as read-only.
 Hover over or tap the name of any setting to see the environment
 variable that gives the current selection.

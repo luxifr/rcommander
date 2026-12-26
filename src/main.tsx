@@ -1,9 +1,9 @@
-import { useEffect, useRef, useState, type ReactNode } from "react";
+import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { createRoot } from "react-dom/client";
 import { ArrowLeftRight, ChevronRight, CircleHelp, Settings2, ShoppingBasket, X } from "lucide-react";
 import { EvaShell } from "./components/evangelion/shell";
 import { playSfx, setSfxEnabled } from "./components/evangelion/sfx";
-import { address, basename, defaults, join, type Config, type Entry, type Job, type Place, type Source } from "./model";
+import { address, basename, defaults, join, type Config, type Entry, type Job, type Place, type Settings, type Source } from "./model";
 import { api, useJobs, useMobile } from "./client";
 import { Pane, usePane } from "./Pane";
 import { Bookmarks, useBookmarks } from "./Bookmarks";
@@ -67,7 +67,9 @@ function Load() {
 
 function Commander({ initial, remotes }: { initial: Config; remotes: string[] }) {
   const [config, setConfig] = useState(initial);
-  const opts = config.values;
+  // Unsaved appearance settings, shown while the settings dialog is open.
+  const [preview, setPreview] = useState<Partial<Settings>>();
+  const opts = useMemo(() => ({ ...config.values, ...preview }), [config, preview]);
   const mobile = useMobile();
   const [saved] = useState(() => readExplorer(remotes, initial.values));
   const [side, focus] = useState<number>(saved?.side ?? 0);
@@ -99,7 +101,7 @@ function Commander({ initial, remotes }: { initial: Config; remotes: string[] })
   }, [opts]);
 
   function show(next?: Modal) {
-    fail(""); setModal(next);
+    fail(""); setModal(next); setPreview(undefined);
     if (next) playSfx("select");
     else current.list.current?.focus();
   }
@@ -233,6 +235,7 @@ function Commander({ initial, remotes }: { initial: Config; remotes: string[] })
     {modal && <Dialog key={modal.title} title={modal.title} close={() => { if (!busy) show(); }} error={error}>
       {modal.title === "Help" && <Help mobile={mobile} actions={keys} />}
       {modal.title === "Settings" && <SettingsForm config={config} remotes={remotes} busy={busy}
+        preview={change => setPreview(old => ({ ...old, ...change }))}
         save={file => submit(async () => setConfig(await api<Config>("config", { file }, "PUT")))} />}
       {modal.title === "History" && <History feed={feed} retry={job => show({ title: "Retry", job })}
         stop={job => show({ title: "Stop", job })}
