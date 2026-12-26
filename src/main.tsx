@@ -11,6 +11,9 @@ import { readExplorer, useSaveExplorer } from "./explorerState";
 import { History, Monitor, RetryAll } from "./Monitor";
 import { PreflightSummary } from "./PreflightSummary";
 import { SettingsForm } from "./Settings";
+import { Help } from "./Help";
+import { IconButton, TipButton, TipProvider } from "./Tip";
+import { Input } from "@ui-sdk/react/input";
 import "./style.css";
 
 const keys = ["Help", "Basket", "View", "Rename", "Copy", "Move", "Mkdir", "Delete", "Settings", "History"] as const;
@@ -34,9 +37,11 @@ function Dialog({ title, close, children, error }: {
     (element.querySelector<HTMLElement>("[data-autofocus]") ?? element).focus();
   }, []);
   return <dialog ref={dialog} tabIndex={-1} onCancel={e => { e.preventDefault(); close(); }} aria-label={title}>
-    <header><h2>{title}</h2><button title="Close (Esc)" onClick={close}><X /></button></header>
-    {error && <div role="alert" className="problem">{error}</div>}
-    <div className="body">{children}</div>
+    <TipProvider>
+      <header><h2>{title}</h2><IconButton tip="Close (Esc)" onClick={close}><X /></IconButton></header>
+      {error && <div role="alert" className="problem">{error}</div>}
+      <div className="body">{children}</div>
+    </TipProvider>
   </dialog>;
 }
 
@@ -151,7 +156,9 @@ function Commander({ initial, remotes }: { initial: Config; remotes: string[] })
     function key(e: KeyboardEvent) {
       if (e.target instanceof Element && e.target.closest(".hotlist")) return;
       if (modal || e.altKey || e.metaKey || e.target instanceof HTMLInputElement) return;
-      if (e.target instanceof HTMLSelectElement && ["ArrowUp", "ArrowDown", "Enter", " "].includes(e.key)) return;
+      // The list of an open select, and the keys that open it.
+      if (e.defaultPrevented || e.target instanceof Element && (e.target.closest(".eu-select-content") ||
+        e.target.closest(".eu-select-trigger") && ["ArrowUp", "ArrowDown", "Enter", " "].includes(e.key))) return;
       if (e.ctrlKey) {
         if (e.key === "r") current.refresh();
         else if (e.key === "a") current.mark(current.rows.map(f => f.path));
@@ -188,15 +195,15 @@ function Commander({ initial, remotes }: { initial: Config; remotes: string[] })
     return () => window.removeEventListener("keydown", key);
   });
   const transferWarning = opts.overwrite ? "Existing files may be overwritten." : "Existing files are protected against changes.";
-  return <EvaShell theme={opts.theme} postProcessing={opts.glow} className="console">
+  return <EvaShell theme={opts.theme} postProcessing={opts.glow} className="console"><TipProvider>
     <div className="top">
       <h1>R<span>COMMANDER</span></h1>
-      <button className="route" title="Switch active pane (Tab)" onClick={switchPane}>
+      <TipButton className="route" tip="Switch active pane (Tab)" onClick={switchPane}>
         <ArrowLeftRight /> <span>{current.place.remote}:</span><ChevronRight /><span>{other.place.remote}:</span>
-      </button>
-      <button className="basket" title="Basket (F2)" onClick={() => invoke("Basket")}><ShoppingBasket /><span>Basket</span> <b>{basket.length}</b></button>
-      <button title="Help (F1)" onClick={() => invoke("Help")}><CircleHelp /></button>
-      <button title="Settings (F9)" onClick={() => invoke("Settings")}><Settings2 /></button>
+      </TipButton>
+      <TipButton className="basket" tip="Basket (F2)" onClick={() => invoke("Basket")}><ShoppingBasket /><span>Basket</span> <b>{basket.length}</b></TipButton>
+      <IconButton tip="Help (F1)" onClick={() => invoke("Help")}><CircleHelp /></IconButton>
+      <IconButton tip="Settings (F9)" onClick={() => invoke("Settings")}><Settings2 /></IconButton>
     </div>
     {mobile && !!remotes.length && <nav className="tabs">{panes.map((p, i) =>
       <button key={i} aria-pressed={side === i} onClick={() => focus(i)}>{i ? "B" : "A"} · {p.place.remote}:</button>)}</nav>}
@@ -224,15 +231,9 @@ function Commander({ initial, remotes }: { initial: Config; remotes: string[] })
         </button>)}
     </nav>
     {modal && <Dialog key={modal.title} title={modal.title} close={() => { if (!busy) show(); }} error={error}>
-      {modal.title === "Help" && <>
-        <h3>File commander</h3>
-        <p>Star a folder to bookmark it. Ctrl+\ opens the bookmark list. Search by name or path, use ↑ ↓ and Enter to open, or Shift+Enter to change only the opposite pane. Bookmarks are shared across devices.</p>
-        <p>Double-click to open. Mark files with the boxes or Ctrl-click. Shift-click selects a range. Copy and Move target the opposite directory. Drag across panes to copy, hold Shift to move.</p>
-        <p>On small screens, tap a name to open it. Tick boxes to collect sources across directories, navigate to the destination, then choose Copy here or Move here. Delete acts on the whole basket.</p>
-        <dl>{[["Tab", "Switch pane"], ["↑ ↓ / PgUp PgDn", "Move cursor"], ["Enter / Backspace", "Open / parent"], ["Space / Insert", "Mark / mark and advance"], ["Ctrl+A / Esc", "Mark all / clear"], ["/", "Filter"], ["Ctrl+R / Ctrl+U", "Refresh / swap panes"], ["Shift+F6", "Rename"], ...keys.map((k, i) => [`F${i + 1}`, k])].map(([k, desc]) => <div key={k}><dt>{k}</dt><dd>{desc}</dd></div>)}</dl>
-      </>}
+      {modal.title === "Help" && <Help mobile={mobile} actions={keys} />}
       {modal.title === "Settings" && <SettingsForm config={config} remotes={remotes} busy={busy}
-        save={next => submit(async () => setConfig(await api<Config>("config", next, "PUT")))} />}
+        save={file => submit(async () => setConfig(await api<Config>("config", { file }, "PUT")))} />}
       {modal.title === "History" && <History feed={feed} retry={job => show({ title: "Retry", job })}
         stop={job => show({ title: "Stop", job })}
         retryAll={jobs => show({ title: "Retry all", jobs })}
@@ -260,7 +261,7 @@ function Commander({ initial, remotes }: { initial: Config; remotes: string[] })
       {modal.title === "Basket" && <>
         {!basket.length && <p>Basket empty. Mark sources, then navigate to the destination.</p>}
         {basket.map(item => <div className="basket-line" key={address(item)}>{address(item)}
-          <button title="Remove" onClick={() => toggleBasket(item)}><X /></button>
+          <IconButton tip="Remove from basket" onClick={() => toggleBasket(item)}><X /></IconButton>
         </div>)}
         <h3>Destination · {address(current.place)}</h3>
         <div className="actions">
@@ -290,7 +291,7 @@ function Commander({ initial, remotes }: { initial: Config; remotes: string[] })
         });
       }}>
         <p>{address(modal.place)}</p>
-        <input data-autofocus required name="name" aria-label="Name" placeholder="Name" defaultValue={modal.item ? basename(modal.item) : ""} />
+        <Input className="eu-input" data-autofocus required name="name" aria-label="Name" placeholder="Name" defaultValue={modal.item ? basename(modal.item) : ""} />
         {modal.item && <p>{transferWarning}</p>}
         <div className="actions"><button className="eu-btn" data-variant="primary" disabled={busy}>{modal.title}</button></div>
       </form>}
@@ -344,7 +345,7 @@ function Commander({ initial, remotes }: { initial: Config; remotes: string[] })
           submit(() => api(`jobs/${modal.job.id}/retry`, {}))}>Confirm retry</button></div>
       </>}
     </Dialog>}
-  </EvaShell>;
+  </TipProvider></EvaShell>;
 }
 
 createRoot(document.getElementById("root")!).render(<Load />);

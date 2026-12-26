@@ -17,7 +17,7 @@ async function mockApi(page: Page) {
     const req = route.request();
     const endpoint = new URL(req.url()).pathname;
     if (endpoint === "/api/config") return route.fulfill({ json: {
-      values: defaults, file: defaults, overrides: [], environment: {},
+      values: defaults, file: defaults, environment: {},
     } });
     if (endpoint === "/api/remotes") return route.fulfill({ json: ["Workspace", "Archive"] });
     if (endpoint === "/api/bookmarks") {
@@ -53,7 +53,7 @@ test("long breadcrumbs scroll without shrinking or snapping back on rerender", a
   await page.setViewportSize({ width: 960, height: 740 });
   await page.goto("/");
   const pane = page.getByRole("region", { name: "Pane A" });
-  await pane.getByTitle(/Bookmarks/).click();
+  await pane.getByRole("button", { name: /^Bookmarks/ }).click();
   await pane.getByText("Series", { exact: true }).click();
   const crumbs = pane.locator(".crumbs");
   const buttons = crumbs.getByRole("button");
@@ -95,7 +95,8 @@ test("returning to the explorer restores both views and matches the cursor by pa
   await a.getByLabel("Mark item-68.txt").click();
   await a.getByLabel("Mark item-67.txt").click();
   await a.getByRole("button", { name: "item-65.txt", exact: true }).click();
-  await b.getByRole("combobox").selectOption("Workspace");
+  await b.getByRole("combobox").click();
+    await b.getByRole("option", { name: "Workspace:" }).click();
   await b.getByLabel("Filter B").fill("fold");
   await a.getByLabel("Files A").evaluate(node => { node.scrollTop = 500; });
   await expect.poll(() => a.getByLabel("Files A").evaluate(node => node.scrollTop)).toBe(500);
@@ -105,7 +106,7 @@ test("returning to the explorer restores both views and matches the cursor by pa
   names = names.filter(name => name !== "item-68.txt");
   await page.reload();
   await expect(b).toHaveClass(/active/);
-  await expect(b.getByRole("combobox")).toHaveValue("Workspace");
+  await expect(b.getByRole("combobox")).toHaveText("Workspace:");
   await expect(b.getByLabel("Filter B")).toHaveValue("fold");
   await expect(a.getByLabel("Filter A")).toHaveValue("item");
   await expect(a.locator(".file").first()).toContainText("item-69.txt");
@@ -123,7 +124,7 @@ test("mobile returns to the selected tab and keeps the basket when revisiting", 
   await page.getByText("B · Archive:").click();
   await page.goto("about:blank");
   await page.goto("/");
-  await expect(page.getByLabel("Remote B")).toHaveValue("Archive");
+  await expect(page.getByLabel("Remote B")).toHaveText("Archive:");
   await page.getByText("Copy here").click();
   await expect(page.getByRole("dialog")).toContainText("Workspace:folder/nested.txt");
   await page.reload();
@@ -145,7 +146,7 @@ test("a removed remote resets only the affected pane and drops its basket entrie
   await expect(page.getByText("Copy here")).toBeDisabled();
   await page.getByText("A · Archive:").click();
   await expect(page.getByText("Empty directory")).toBeVisible();
-  await expect(page.getByTitle("Parent directory (Backspace)")).toBeDisabled();
+  await expect(page.getByRole("button", { name: "Parent directory (Backspace)" })).toBeDisabled();
 });
 
 test.describe("Bookmarks", () => {
@@ -153,43 +154,44 @@ test.describe("Bookmarks", () => {
     await page.goto("/");
     const a = page.getByRole("region", { name: "Pane A" });
     const b = page.getByRole("region", { name: "Pane B" });
-    await b.getByTitle("Bookmark current folder").click();
-    await expect(b.getByTitle("Remove bookmark", { exact: true })).toBeVisible();
-    await b.getByRole("combobox").selectOption("Workspace");
+    await b.getByRole("button", { name: "Bookmark current folder" }).click();
+    await expect(b.getByRole("button", { name: "Remove bookmark", exact: true })).toBeVisible();
+    await b.getByRole("combobox").click();
+    await b.getByRole("option", { name: "Workspace:" }).click();
     await a.getByRole("button", { name: "folder", exact: true }).dblclick();
-    await a.getByTitle("Bookmark current folder").click();
-    await expect(a.getByTitle("Remove bookmark", { exact: true })).toBeVisible();
+    await a.getByRole("button", { name: "Bookmark current folder" }).click();
+    await expect(a.getByRole("button", { name: "Remove bookmark", exact: true })).toBeVisible();
     await a.getByLabel("Mark nested.txt").click();
     await page.keyboard.press("Control+\\");
     const menu = a.getByRole("region", { name: "Bookmarks" });
-    await menu.getByTitle("Rename bookmark").last().click();
+    await menu.getByRole("button", { name: "Rename bookmark" }).last().click();
     await menu.getByLabel("Bookmark name").fill("Inbox");
     await page.keyboard.press("Enter");
     await expect(menu.getByText("Inbox")).toBeVisible();
-    await menu.getByTitle("Pin", { exact: true }).last().click();
+    await menu.getByRole("button", { name: "Pin", exact: true }).last().click();
     await expect(menu.locator(".jump").first()).toContainText("Inbox");
     await menu.getByLabel("Find bookmark").fill("arch");
     await page.keyboard.press("Shift+Enter");
-    await expect(b.getByRole("combobox")).toHaveValue("Archive");
+    await expect(b.getByRole("combobox")).toHaveText("Archive:");
     await expect(a.getByLabel("Mark nested.txt")).toHaveAttribute("aria-pressed", "true");
     await expect(a.getByLabel("Files A")).toBeFocused();
     await page.reload();
-    await b.getByTitle(/Bookmarks/).click();
+    await b.getByRole("button", { name: /^Bookmarks/ }).click();
     await b.getByText("Inbox").click();
     await expect(b.getByText("nested.txt")).toBeVisible();
-    await b.getByTitle("Remove bookmark", { exact: true }).click();
-    await expect(b.getByTitle("Bookmark current folder")).toBeEnabled();
+    await b.getByRole("button", { name: "Remove bookmark", exact: true }).click();
+    await expect(b.getByRole("button", { name: "Bookmark current folder" })).toBeEnabled();
   });
 
   test("mobile bookmark navigation keeps basket sources ready for the new destination", async ({ page }) => {
     await page.setViewportSize({ width: 360, height: 740 });
     await page.goto("/");
     await page.getByText("B · Archive:").click();
-    await page.getByTitle("Bookmark current folder").click();
-    await expect(page.getByTitle("Remove bookmark", { exact: true })).toBeVisible();
+    await page.getByRole("button", { name: "Bookmark current folder" }).click();
+    await expect(page.getByRole("button", { name: "Remove bookmark", exact: true })).toBeVisible();
     await page.getByText("A · Workspace:").click();
     await page.getByLabel("Basket one.txt").click();
-    await page.getByTitle(/Bookmarks/).click();
+    await page.getByRole("button", { name: /^Bookmarks/ }).click();
     await page.locator(".jump").click();
     await page.getByText("Copy here").click();
     await expect(page.getByRole("dialog")).toContainText("Workspace:one.txt");
@@ -210,7 +212,7 @@ test("desktop marks with Insert, switches panes and drags a selection", async ({
   await expect(dialog).toContainText("Archive:");
   await page.keyboard.press("Escape");
   await page.keyboard.press("Tab");
-  await expect(page.locator(".active select")).toHaveValue("Archive");
+  await expect(page.locator(".active").getByRole("combobox")).toHaveText("Archive:");
   await page.getByText("one.txt").dragTo(page.getByLabel("Files B"));
   await expect(dialog).toContainText("2 selected");
   const request = page.waitForRequest("**/api/transfer");
@@ -363,7 +365,7 @@ test("live transfer stats wrap only between items and hide dividers at line star
 test("dialogs open without a focus ring on the close button but keep it for the keyboard", async ({ page }) => {
   await page.goto("/");
   await expect(page.getByLabel("Mark one.txt")).toBeVisible();
-  const close = page.getByTitle("Close (Esc)");
+  const close = page.getByRole("button", { name: "Close (Esc)" });
   for (let i = 0; i < 2; i++) {
     await page.keyboard.press("F10");
     await expect(page.getByRole("dialog")).toBeFocused();
@@ -383,7 +385,7 @@ test("the monitor header combines the running jobs and fits on phones in every t
   let theme = "original";
   await page.route("**/api/config", route => {
     const values = { ...defaults, theme };
-    return route.fulfill({ json: { values, file: values, overrides: [], environment: {} } });
+    return route.fulfill({ json: { values, file: values, environment: {} } });
   });
   const make = (id: string, state: string, stats?: object) => ({ id, state, action: "copy", created: 1, errors: [], stats,
     source: { remote: "Workspace", path: id, dir: true } });
@@ -500,7 +502,7 @@ test.describe("History rows", () => {
     let historyWidth = 1100;
     await page.route("**/api/config", route => {
       const values = { ...defaults, historyWidth };
-      return route.fulfill({ json: { values, file: values, overrides: [], environment: {} } });
+      return route.fulfill({ json: { values, file: values, environment: {} } });
     });
     await page.setViewportSize({ width: 1600, height: 800 });
     await openHistory(page);
@@ -841,10 +843,13 @@ test("the copy dialog reports size and conflicts without blocking confirmation",
   await expect(page.getByLabel("Mark one.txt")).toBeVisible();
   await page.keyboard.press("F5");
   const dialog = page.getByRole("dialog");
-  await expect(dialog).toContainText("Checking both sides");
+  const checking = dialog.getByRole("progressbar", { name: "Checking both sides" });
+  await expect(checking).toBeVisible();
+  await expect(checking).not.toHaveAttribute("aria-valuenow");
   await expect(page.getByRole("button", { name: "Confirm Copy" })).toBeEnabled();
   release();
   await expect(dialog).toContainText("1,200 files to copy · 3.0 GiB");
+  await expect(checking).toHaveCount(0);
   await expect(dialog).toContainText("5 identical files already there");
   await dialog.getByText("22 existing files will be kept and reported as failed").click();
   await expect(dialog.getByText("folder/clash.txt")).toBeVisible();
@@ -944,4 +949,110 @@ test("dragging an unmarked item selects it instead of the previous marks", async
   await expect(a.getByLabel("Mark two.txt")).toHaveAttribute("aria-pressed", "true");
   await expect(a.getByLabel("Mark one.txt")).toHaveAttribute("aria-pressed", "false");
   await expect(a.locator(".cursor")).toContainText("two.txt");
+});
+
+test("settings use the environment first and tell how to set each option there", async ({ page }) => {
+  const file = { ...defaults, historyWidth: 5000 };
+  let saved: unknown;
+  await page.route("**/api/config", route => {
+    if (route.request().method() === "PUT") saved = route.request().postDataJSON();
+    return route.fulfill({ json: { values: { ...file, retries: 7 }, file, environment: { retries: "7" } } });
+  });
+  await page.goto("/");
+  await page.getByRole("button", { name: "Settings (F9)" }).click();
+  const dialog = page.getByRole("dialog");
+  const retries = dialog.getByRole("slider", { name: "Low-level retries" });
+  await expect(retries).toBeDisabled();
+  await expect(retries).toHaveValue("7");
+  await expect(dialog).toContainText("Set by RCMD_RETRIES");
+  await dialog.getByRole("switch", { name: "Overwrite files" }).click();
+  await dialog.getByRole("radio", { name: "Compact" }).click();
+  await dialog.getByRole("slider", { name: "Files per transfer" }).press("ArrowRight");
+  await dialog.getByRole("combobox", { name: "Pane A starts at" }).click();
+  await page.getByRole("option", { name: "Archive" }).click();
+  for (const [name, variable] of [["Files per transfer", "RCMD_TRANSFERS=5"], ["Overwrite files", "RCMD_OVERWRITE=true"],
+    ["Pane A starts at", "RCMD_LEFT_REMOTE=Archive"], ["Low-level retries", "RCMD_RETRIES=7"]]) {
+    await dialog.getByRole("button", { name }).hover();
+    await expect(page.getByRole("tooltip")).toContainText(variable);
+  }
+  await dialog.getByRole("button", { name: "Save YAML" }).click();
+  await expect(dialog).toHaveCount(0);
+  expect(saved).toEqual({ file: { ...file, overwrite: true, density: "compact", transfers: 5, leftRemote: "Archive" } });
+});
+
+test("the history width slider ends at full width and startup remotes can return to automatic", async ({ page }) => {
+  const file = { ...defaults, leftRemote: "Archive" };
+  let saved: unknown;
+  await page.route("**/api/config", route => {
+    if (route.request().method() === "PUT") saved = route.request().postDataJSON();
+    return route.fulfill({ json: { values: file, file, environment: {} } });
+  });
+  await page.goto("/");
+  await page.getByRole("button", { name: "Settings (F9)" }).click();
+  await page.getByRole("slider", { name: "History width" }).press("End");
+  await expect(page.getByRole("dialog")).toContainText("Full");
+  await page.getByRole("combobox", { name: "Pane A starts at" }).click();
+  await page.getByRole("option", { name: "Automatic" }).click();
+  await page.getByRole("button", { name: "Save YAML" }).click();
+  await expect.poll(() => saved).toEqual({ file: { ...file, historyWidth: 0, leftRemote: "" } });
+});
+
+test("filled buttons stay readable under the pointer in every theme", async ({ page }) => {
+  let theme = "original";
+  await page.route("**/api/config", route => {
+    const values = { ...defaults, theme };
+    return route.fulfill({ json: { values, file: values, environment: {} } });
+  });
+  for (theme of ["original", "modern", "mono"]) for (const [key, name] of [["F5", "Confirm Copy"], ["F8", "Confirm Delete"]]) {
+    await page.goto("/");
+    await expect(page.getByLabel("Mark one.txt")).toBeVisible();
+    await page.keyboard.press(key);
+    const button = page.getByRole("button", { name });
+    await button.hover();
+    const contrast = await button.evaluate(el => {
+      const canvas = document.createElement("canvas").getContext("2d", { willReadFrequently: true })!;
+      const luminance = (color: string) => {
+        canvas.fillStyle = color;
+        canvas.fillRect(0, 0, 1, 1);
+        const [r, g, b] = Array.from(canvas.getImageData(0, 0, 1, 1).data.slice(0, 3), v =>
+          v / 255 <= .04045 ? v / 255 / 12.92 : ((v / 255 + .055) / 1.055) ** 2.4);
+        return .2126 * r + .7152 * g + .0722 * b;
+      };
+      const { color, backgroundColor } = getComputedStyle(el);
+      const [a, b] = [luminance(color), luminance(backgroundColor)];
+      return (Math.max(a, b) + .05) / (Math.min(a, b) + .05);
+    });
+    expect(contrast, `${theme} ${name}`).toBeGreaterThan(4.5);
+  }
+});
+
+test("choosing a remote with the keyboard leaves the file list alone", async ({ page }) => {
+  await page.goto("/");
+  const pane = page.getByRole("region", { name: "Pane A" });
+  await pane.getByLabel("Mark two.txt").click();
+  const remote = pane.getByRole("combobox");
+  await remote.focus();
+  await page.keyboard.press("Enter");
+  await expect(pane.getByRole("option", { name: "Archive:" })).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(pane.getByRole("option")).toHaveCount(0);
+  await expect(pane.getByLabel("Mark two.txt")).toHaveAttribute("aria-pressed", "true");
+  await page.keyboard.press("Enter");
+  await page.keyboard.press("ArrowDown");
+  await page.keyboard.press("Enter");
+  await expect(remote).toHaveText("Archive:");
+  await expect(page.getByRole("dialog")).toHaveCount(0);
+});
+
+test("help links the repository and shows keys only where there is a keyboard", async ({ page }) => {
+  await page.goto("/");
+  const dialog = page.getByRole("dialog");
+  for (const [width, shown, hidden] of [[1395, "Shift+F6", "Copy here"], [390, "Copy here", "Shift+F6"]] as const) {
+    await page.setViewportSize({ width, height: 740 });
+    await page.getByRole("button", { name: "Help (F1)" }).click();
+    await expect(dialog).toContainText(shown);
+    await expect(dialog).not.toContainText(hidden);
+    await expect(dialog.getByRole("link")).toHaveAttribute("href", "https://github.com/luxifr/rcommander");
+    await page.keyboard.press("Escape");
+  }
 });

@@ -41,7 +41,7 @@ const running = [
   job("2", "Backups/laptop.tar.zst", "Archive/laptop.tar.zst", false, 9.1, 212, [file("laptop.tar.zst", 4200, .54)]),
 ];
 const answers = {
-  config: () => ({ values, file: values, overrides: [], environment: {} }),
+  config: () => ({ values, file: values, environment: {} }),
   remotes: () => ["NAS", "Cloud"],
   bookmarks: () => [{ remote: "NAS", path: "Photos", name: "Photos", pinned: true }],
   list: ({ remote, path }) => (listings[`${remote}:${path}`] ?? []).map(([name, size], i) => ({

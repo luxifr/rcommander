@@ -2,7 +2,7 @@ import { existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from "
 import { join } from "node:path";
 import { parse, stringify } from "yaml";
 import { z } from "zod";
-import { address, bookmark, defaults, envName, keys, settings, type BookmarkChange, type Config, type Key } from "./model.ts";
+import { address, bookmark, defaults, envName, keys, settings, type BookmarkChange, type Config } from "./model.ts";
 
 export const data = process.env.RCMD_DATA || ".data";
 mkdirSync(data, { recursive: true, mode: 0o700 });
@@ -29,38 +29,28 @@ export function atomicWrite(file: string, content: string) {
 export function resolveConfig(raw: unknown, env = process.env): Config {
   const document = z.record(z.string(), z.unknown()).parse(raw);
   const file: Record<string, unknown> = { ...defaults };
-  const overrides: Key[] = [];
   const environment: Config["environment"] = {};
   for (const [name, value] of Object.entries(document)) {
     const key = z.enum(keys).parse(name);
-    if (typeof value === "object") {
-      const field = z.strictObject({ value: z.unknown(), overrideEnv: z.boolean() }).parse(value);
-      file[key] = field.value;
-      if (field.overrideEnv) overrides.push(key);
-    } else file[key] = value;
+    // Files saved by earlier versions can hold { value, overrideEnv }. The flag no longer has an effect.
+    file[key] = value !== null && typeof value === "object" && "overrideEnv" in value && "value" in value ? value.value : value;
   }
   const effective = { ...file };
   for (const key of keys) {
     const value = env[envName(key)];
     if (value === undefined) continue;
     environment[key] = value;
-    if (!overrides.includes(key)) effective[key] = typeof defaults[key] === "string" ? value : parse(value);
+    effective[key] = typeof defaults[key] === "string" ? value : parse(value);
   }
-  return {
-    file: settings.parse(file), values: settings.parse(effective),
-    environment, overrides,
-  };
+  return { file: settings.parse(file), values: settings.parse(effective), environment };
 }
 
 export let config = resolveConfig(existsSync(path) ? parse(readFileSync(path, "utf8")) ?? {} : {});
 
 export function saveConfig(body: unknown) {
-  const { file, overrides } = z.object({ file: settings, overrides: z.array(z.enum(keys)) }).parse(body);
-  const document = Object.fromEntries(keys.map(k => [
-    k, overrides.includes(k) ? { value: file[k], overrideEnv: true } : file[k],
-  ]));
-  const updated = resolveConfig(document);
-  atomicWrite(path, stringify(document));
+  const { file } = z.object({ file: settings }).parse(body);
+  const updated = resolveConfig(file);
+  atomicWrite(path, stringify(file));
   config = updated;
   return config;
 }

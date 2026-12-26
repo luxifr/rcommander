@@ -3,6 +3,7 @@ import { ArrowLeftRight, Bookmark as BookmarkIcon, Check, Pencil, Pin, Star, Tra
 import { api } from "./client";
 import { address, basename, type Bookmark, type BookmarkChange, type Place } from "./model";
 import { playSfx } from "./components/evangelion/sfx";
+import { IconButton } from "./Tip";
 import { TooltipTrigger } from "@ui-sdk/react/tooltip";
 import { useOverflowTooltip } from "./OverflowTooltip";
 
@@ -103,16 +104,16 @@ export function Bookmarks({ store, place, active, mobile, remotes, jump, focusLi
   }, [index, open]);
 
   return <div className="bookmarks" ref={root}>
-    <button title={saved ? "Remove bookmark" : "Bookmark current folder"} aria-pressed={!!saved}
+    <IconButton tip={saved ? "Remove bookmark" : "Bookmark current folder"} aria-pressed={!!saved}
       disabled={busy || !!error} onClick={() => saved ? change("remove", saved) :
         change("save", { ...place, name: basename(place).trim() || place.remote, pinned: false })}>
       <Star fill={saved ? "currentColor" : "none"} />
-    </button>
-    <button title="Bookmarks (Ctrl+\)" aria-label={`Bookmarks (${items.length})`} aria-expanded={open}
+    </IconButton>
+    <IconButton tip="Bookmarks (Ctrl+\)" aria-label={`Bookmarks (${items.length})`} aria-expanded={open}
       onKeyDown={e => { if (open && e.key === "Escape") { e.stopPropagation(); close(); } }}
       onClick={() => toggle(!open)}>
       <BookmarkIcon />{error ? "!" : items.length}
-    </button>
+    </IconButton>
     {open && <div className="hotlist" role="region" aria-label="Bookmarks" onKeyDown={e => {
       if (e.key === "Escape") {
         e.preventDefault();
@@ -131,7 +132,7 @@ export function Bookmarks({ store, place, active, mobile, remotes, jump, focusLi
             else return;
             e.preventDefault();
           }} />
-        <button title="Close bookmarks" onClick={close}><X /></button>
+        <IconButton tip="Close bookmarks" onClick={close}><X /></IconButton>
       </div>
       {error && <div className="problem" role="alert">{error} <button disabled={busy} onClick={() => update()}>Reload</button></div>}
       <div className="favorites">
@@ -146,22 +147,22 @@ export function Bookmarks({ store, place, active, mobile, remotes, jump, focusLi
             }}>
               <input autoFocus aria-label="Bookmark name" value={editing.name}
                 onChange={e => edit({ ...editing, name: e.target.value })} />
-              <button title="Save name" disabled={busy || !editing.name.trim()}><Check /></button>
-              <button type="button" title="Cancel rename" onClick={() => { edit(undefined); search.current?.focus(); }}><X /></button>
+              <IconButton type="submit" tip="Save name" disabled={busy || !editing.name.trim()}><Check /></IconButton>
+              <IconButton type="button" tip="Cancel rename" onClick={() => { edit(undefined); search.current?.focus(); }}><X /></IconButton>
             </form> : <>
               <TooltipTrigger className="jump" controller={tooltip.controller} payload={`${item.name}\n${path}`}
                 disabled={missing} onClick={e => visit(item, e.shiftKey)}>
                 <span data-truncate>{item.name}</span>
                 <small data-truncate>{missing && "Unavailable · "}{path}</small>
               </TooltipTrigger>
-              {!mobile && <button title="Open in opposite pane (Shift+Enter)" disabled={missing}
-                onClick={() => visit(item, true)}><ArrowLeftRight /></button>}
-              <button title={item.pinned ? "Unpin" : "Pin"} disabled={busy || missing}
+              {!mobile && <IconButton tip="Open in opposite pane (Shift+Enter)" disabled={missing}
+                onClick={() => visit(item, true)}><ArrowLeftRight /></IconButton>}
+              <IconButton tip={item.pinned ? "Unpin" : "Pin"} disabled={busy || missing}
                 onClick={() => change("save", { ...item, pinned: !item.pinned })}>
                 <Pin fill={item.pinned ? "currentColor" : "none"} />
-              </button>
-              <button title="Rename bookmark" disabled={busy || missing} onClick={() => edit(item)}><Pencil /></button>
-              <button title="Remove from bookmarks" disabled={busy} onClick={() => change("remove", item)}><Trash2 /></button>
+              </IconButton>
+              <IconButton tip="Rename bookmark" disabled={busy || missing} onClick={() => edit(item)}><Pencil /></IconButton>
+              <IconButton tip="Remove from bookmarks" disabled={busy} onClick={() => change("remove", item)}><Trash2 /></IconButton>
             </>}
           </div>;
         })}

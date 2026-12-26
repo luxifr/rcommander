@@ -42,8 +42,9 @@ try {
   assert.deepEqual(await api("list", {remote:"local", path:""}), []);
   const {file, values} = await api("config");
   assert.equal(values.theme, "mono");
-  const saved = await api("config", {file, overrides:["theme"]}, "PUT");
-  assert.equal(saved.values.theme, "original");
+  const saved = await api("config", {file:{...file,transfers:3}}, "PUT");
+  assert.equal(saved.values.theme, "mono");
+  assert.equal(saved.values.transfers, 3);
   const destination = {remote:"scratch", path:"bucket"};
   const entry = {remote:"build", path:"index.html", dir:false};
   const copy = {action:"copy", sources:[entry], destination};
@@ -58,7 +59,7 @@ try {
   server.kill();
   await once(server, "exit");
   server = await start();
-  assert.equal((await api("config")).values.theme, "original");
+  assert.equal((await api("config")).values.transfers, 3);
   assert.equal((await api("jobs"))[0].state, "failed");
   await finish(await api("transfer", copy), "done");
   await finish(await api("rename", {item, name:"missing.html"}), "done");
@@ -80,7 +81,7 @@ try {
   assert.match(partial.errors.join("\n"), /missing\.html/);
   assert.deepEqual((await api("list", destination)).map(i => i.name), ["missing.html"]);
   assert.equal((await api("list", {remote:"buffer",path:"output/bucket"})).length, 2);
-  await api("config", {file:{...file,overwrite:true}, overrides:["theme"]}, "PUT");
+  await api("config", {file:{...file,overwrite:true}}, "PUT");
   await finish(await api(`jobs/${partial.id}/retry`, {}), "done");
   assert.equal((await api("list", {remote:"buffer",path:"output/bucket"})).length, 2);
   console.log("Image check passed");

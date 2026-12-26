@@ -7,6 +7,8 @@ import {
 import { address, type Entry, type Place, type Source } from "./model";
 import { TooltipTrigger } from "@ui-sdk/react/tooltip";
 import { useOverflowTooltip } from "./OverflowTooltip";
+import { IconButton } from "./Tip";
+import { EvaSelect } from "./controls";
 import { useVirtualRows } from "./virtualRows";
 import { api, bytes } from "./client";
 import type { PaneView } from "./explorerState";
@@ -145,14 +147,13 @@ export function Pane({ pane: p, label, active, activate, remotes, mobile, basket
     onDrop={e => { e.preventDefault(); setOver(false); drop(p.place, e.shiftKey); }}>
     <header className="remote">
       <strong>{label}</strong>
-      <select aria-label={`Remote ${label}`} value={p.place.remote} onChange={e => p.go("", e.target.value)}>
-        {remotes.map(r => <option key={r} value={r}>{r}:</option>)}
-      </select>
-      <button title="Parent directory (Backspace)" disabled={!p.place.path} onClick={p.up}><ChevronsUp /></button>
-      <button title="Refresh (Ctrl+R)" onClick={p.refresh}><RefreshCw className={p.loading ? "spin" : ""} /></button>
+      <EvaSelect label={`Remote ${label}`} value={p.place.remote} change={remote => p.go("", remote)}
+        options={remotes.map(r => ({ value: r, label: `${r}:` }))} />
+      <IconButton tip="Parent directory (Backspace)" disabled={!p.place.path} onClick={p.up}><ChevronsUp /></IconButton>
+      <IconButton tip="Refresh (Ctrl+R)" onClick={p.refresh}><RefreshCw className={p.loading ? "spin" : ""} /></IconButton>
     </header>
     <div className="path">
-      <button title="Root" onClick={() => p.go("")}><FolderOpen /> /</button>
+      <IconButton tip="Root" onClick={() => p.go("")}><FolderOpen /> /</IconButton>
       <div className="crumbs" ref={crumbs} onWheel={e => {
         if (!e.deltaX && !e.shiftKey && !e.ctrlKey) e.currentTarget.scrollLeft += e.deltaY;
       }}>
@@ -165,14 +166,14 @@ export function Pane({ pane: p, label, active, activate, remotes, mobile, basket
           if (e.key === "Escape") { p.filterBy(""); p.list.current?.focus(); }
           if (e.key === "Enter") p.list.current?.focus();
         }} />
-        {p.filter && <button title="Clear filter" onClick={() => p.filterBy("")}><X /></button>}
+        {p.filter && <IconButton tip="Clear filter" onClick={() => p.filterBy("")}><X /></IconButton>}
       </label>
     </div>
     <div className="columns grid">
-      <button title={mobile ? "Toggle visible files in basket" : "Select all"} onClick={() => {
+      <IconButton tip={mobile ? "Toggle visible files in basket" : "Select all"} onClick={() => {
         if (!mobile) selectAll();
         else for (const f of p.rows) if (all || !basketPaths.has(address(f))) toggleBasket(f);
-      }}><span className="box">{all && <Check />}</span></button>
+      }}><span className="box">{all && <Check />}</span></IconButton>
       {(["name", "size", "modified"] as const).map(column =>
         <button key={column} onClick={() => {
           p.setSort({ column, sign: column === p.sort.column && p.sort.sign === 1 ? -1 : 1 }); p.point(0);

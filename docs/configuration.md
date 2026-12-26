@@ -11,21 +11,23 @@ remain in rclone's own config.
 
 For each setting, precedence is:
 
-**YAML override > environment variable > plain YAML value > built-in default**
+**environment variable > YAML value > built-in default**
 
-An entry with `overrideEnv: true` makes the YAML value take precedence over its
-environment variable:
+For example, with `RCMD_TRANSFERS=8` in the environment and this file, the app
+uses the Modern theme and copies eight files at once:
 
 ```yaml
-theme:
-  value: modern
-  overrideEnv: true
+theme: modern
 transfers: 2
 ```
 
-For example, with `RCMD_TRANSFERS=8`, this selects the Modern theme and eight
-parallel file transfers. Without `overrideEnv: true`, the environment value
-wins over a plain YAML value.
+The Settings panel shows settings that come from the environment as read-only.
+Hover over or tap the name of any setting to see the environment
+variable that gives the current selection.
+
+Earlier versions could store `overrideEnv: true` with a value to make it win
+over the environment. That flag no longer has any effect and is dropped the
+next time settings are saved in the app.
 
 ## Settings
 

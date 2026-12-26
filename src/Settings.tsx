@@ -1,47 +1,88 @@
 import { useState } from "react";
-import { envName, keys, type Config, type Key } from "./model";
+import { Input, InputClear, InputGroup } from "@ui-sdk/react/input";
+import { envName, keys, type Config, type Key, type Settings } from "./model";
+import { EvaSegments, EvaSelect, EvaSlider, EvaSwitch, type Option, type Range } from "./controls";
+import { TipButton, TipProvider } from "./Tip";
 
-const labels: Record<Key, string> = {
-  theme: "EVA theme", accent: "Accent · #RRGGBB", glow: "Halation", sound: "Sound cues",
-  fontSize: "Text size · px", historyWidth: "History max width · px, 0 = full", density: "Row density", showHidden: "Show dotfiles",
-  leftRemote: "Startup · A", rightRemote: "Startup · B",
-  parallelJobs: "Parallel transfers · 1–16", transfers: "Files at once per transfer · 1–64", retries: "Low-level retries · 1–10", overwrite: "Allow overwrite",
-  pollMs: "Refresh · 500–30000 ms",
+const groups = ["Appearance", "Browsing", "Transfers", "Monitoring"] as const;
+interface Field {
+  group: typeof groups[number];
+  label: string;
+  hint: string;
+  options?: Option[];
+  range?: Range;
+}
+
+const widest = 3840;
+const step = 20;
+const fields: Record<Key, Field> = {
+  theme: { group: "Appearance", label: "Theme", hint: "Colors and typography of the whole app.", options: [
+    { value: "original", label: "Original" }, { value: "modern", label: "Modern" }, { value: "mono", label: "Mono" },
+  ] },
+  accent: { group: "Appearance", label: "Accent color", hint: "#RRGGBB, or empty for the theme's own accent." },
+  glow: { group: "Appearance", label: "Glow", hint: "Halation around highlights. Mono always stays flat." },
+  density: { group: "Appearance", label: "Row density", hint: "Height of the file rows. Touch screens always use tall rows.", options: [
+    { value: "auto", label: "Auto" }, { value: "compact", label: "Compact" }, { value: "comfortable", label: "Comfortable" },
+  ] },
+  fontSize: { group: "Appearance", label: "Text size", hint: "Base size of all text.",
+    range: { min: 12, max: 20, format: n => `${n} px` } },
+  historyWidth: { group: "Appearance", label: "History width", hint: "Widest the history dialog may get. 0 fills the window.",
+    range: { min: 400, max: widest + step, step, format: n => n === widest + step ? "Full" : `${n} px` } },
+  leftRemote: { group: "Browsing", label: "Pane A starts at", hint: "Remote opened in pane A." },
+  rightRemote: { group: "Browsing", label: "Pane B starts at", hint: "Remote opened in pane B." },
+  showHidden: { group: "Browsing", label: "Show dotfiles", hint: "List files and folders whose name starts with a dot." },
+  parallelJobs: { group: "Transfers", label: "Parallel transfers", hint: "Operations running side by side. Others wait in the queue.",
+    range: { min: 1, max: 16 } },
+  transfers: { group: "Transfers", label: "Files per transfer", hint: "Files copied at once within each transfer.",
+    range: { min: 1, max: 64 } },
+  retries: { group: "Transfers", label: "Low-level retries", hint: "Attempts rclone makes for each failing request.",
+    range: { min: 1, max: 10 } },
+  overwrite: { group: "Transfers", label: "Overwrite files", hint: "Replace existing files. When off, they are kept and reported as failed." },
+  pollMs: { group: "Monitoring", label: "Refresh interval", hint: "Milliseconds between progress updates.",
+    range: { min: 500, max: 30000, step: 500, format: n => `${n / 1000} s` } },
+  sound: { group: "Monitoring", label: "Sound cues", hint: "Play sounds for actions and failed transfers." },
 };
 
 export function SettingsForm({ config, save, remotes, busy }: {
-  config: Config; save: (next: Config) => void; remotes: string[]; busy: boolean;
+  config: Config; save: (file: Settings) => void; remotes: string[]; busy: boolean;
 }) {
   const [file, setFile] = useState(config.file);
-  const [overrides, setOverrides] = useState(config.overrides);
-  const choices: Partial<Record<Key, string[]>> = {
-    theme: ["original", "modern", "mono"], density: ["auto", "compact", "comfortable"],
-    leftRemote: ["", ...remotes], rightRemote: ["", ...remotes],
-  };
-  return <form onSubmit={e => { e.preventDefault(); save({ ...config, file, overrides }); }}>
-    <p>Server-wide settings. Environment values win unless you enable “Override env”.</p>
-    {keys.map(key => {
-      const value = file[key];
-      const env = config.environment[key];
-      const override = overrides.includes(key);
-      const update = (next: string | number | boolean) => setFile({ ...file, [key]: next });
-      return <div className="setting" key={key}>
-        <label title={envName(key)}>{labels[key]}
-          {choices[key] ? <select value={String(value)} onChange={e => update(e.target.value)}>
-            {choices[key].map(opt => <option value={opt} key={opt}>{opt || "Automatic"}</option>)}
-          </select> : typeof value === "boolean" ?
-            <input type="checkbox" checked={value} onChange={e => update(e.target.checked)} /> :
-            <input type={typeof value === "number" ? "number" : "text"} placeholder="Theme default"
-              value={value} onChange={e => update(typeof value === "number" ? Number(e.target.value) : e.target.value)} />}
-        </label>
-        <label className="override" title={envName(key)}>
-          <input type="checkbox" checked={override} onChange={() => setOverrides(
-            override ? overrides.filter(k => k !== key) : [...overrides, key],
-          )} /> Override env
-        </label>
-        {env !== undefined && <small className={override ? "" : "mint"}>{envName(key)}={String(env)} {override ? "(ignored)" : "(active)"}</small>}
-      </div>;
-    })}
-    <div className="actions"><button className="eu-btn" data-variant="primary" disabled={busy}>Save YAML</button></div>
-  </form>;
+  function control(key: Key) {
+    const { label, options, range } = fields[key];
+    const pinned = config.environment[key] !== undefined;
+    const value = (pinned ? config.values : file)[key];
+    const change = (next: string | number | boolean) => setFile(old => ({ ...old, [key]: next }));
+    const common = { label, change, disabled: pinned };
+    if (typeof value === "boolean") return <EvaSwitch {...common} value={value} />;
+    if (typeof value === "number") return key === "historyWidth"
+      ? <EvaSlider {...common} {...range!} value={value || widest + step} change={n => change(n > widest ? 0 : n)} />
+      : <EvaSlider {...common} {...range!} value={value} />;
+    if (options) return <EvaSegments {...common} options={options} value={value} />;
+    if (key === "accent") return <InputGroup className="eu-input-group">
+      <Input className="eu-input" aria-label={label} placeholder="Theme default" spellCheck={false}
+        disabled={pinned} value={value} onValueChange={change} />
+      <InputClear className="eu-input-clear" aria-label="Use the theme's accent">Reset</InputClear>
+    </InputGroup>;
+    return <EvaSelect {...common} value={value} options={[{ value: "", label: "Automatic" },
+      ...Array.from(new Set([...remotes, value])).filter(Boolean).map(name => ({ value: name, label: name }))]} />;
+  }
+  return <TipProvider toggleable>
+    <form className="settings" onSubmit={e => { e.preventDefault(); save(file); }}>
+      <p>Shared by everyone using this server. Environment variables always win over settings saved here.</p>
+      {groups.map(group => <fieldset key={group}>
+        <legend>{group}</legend>
+        {keys.filter(key => fields[key].group === group).map(key => {
+          const pinned = config.environment[key] !== undefined;
+          const { label, hint } = fields[key];
+          const value = (pinned ? config.values : file)[key];
+          return <div className="setting" key={key}>
+            <TipButton className="setting-name" tip={`${hint}\n\n${envName(key)}=${value}`}>{label}</TipButton>
+            {control(key)}
+            {pinned && <small className="mint">Set by {envName(key)}</small>}
+          </div>;
+        })}
+      </fieldset>)}
+      <div className="actions"><button className="eu-btn" data-variant="primary" disabled={busy}>Save YAML</button></div>
+    </form>
+  </TipProvider>;
 }

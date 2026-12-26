@@ -2,6 +2,8 @@ import { useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import { createTooltipController, Tooltip, TooltipContent, TooltipTrigger } from "@ui-sdk/react/tooltip";
 import { useOverflowTooltip } from "./OverflowTooltip";
 import { Activity, AlertTriangle, Check, ChevronDown, ChevronUp, RotateCw, Square, Trash2 } from "lucide-react";
+import { Toggle } from "@ui-sdk/react/toggle";
+import { EvaCheckbox } from "./controls";
 import { EvaProgress } from "./components/evangelion/progress";
 import { address, basename, isActive, isFlagged, retryable, type Job, type Place, type TransferFile } from "./model";
 import { api, bytes, formatEta, useHistory, useMobile, type useJobs } from "./client";
@@ -231,8 +233,8 @@ export function RetryAll({ jobs, busy, submit }: { jobs: Job[]; busy: boolean; s
   const ids = jobs.map(job => job.id).filter(id => !skipped.includes(id));
   return <>
     {jobs.map(job => <label className="check retry-line" key={job.id}>
-      <input type="checkbox" checked={!skipped.includes(job.id)} onChange={e =>
-        setSkipped(e.target.checked ? skipped.filter(id => id !== job.id) : [...skipped, job.id])} />
+      <EvaCheckbox checked={!skipped.includes(job.id)} onCheckedChange={checked =>
+        setSkipped(checked ? skipped.filter(id => id !== job.id) : [...skipped, job.id])} />
       <b className={job.state === "failed" ? "alarm" : ""}>{job.state}</b> <span>{transferRoute(job)}</span>
     </label>)}
     <div className="actions"><button className="eu-btn" data-variant="primary" disabled={busy || !ids.length}
@@ -270,7 +272,7 @@ export function History({ feed, retry, ack, clear, stop, stopAll, retryAll, ackA
   const shown = jobs.filter(j => !failedOnly || j.state === "failed");
   return <>
     <div className="history-tools">
-      <label className="check"><input type="checkbox" checked={failedOnly} onChange={e => filter(e.target.checked)} /> Failures only</label>
+      <Toggle className="eu-toggle" pressed={failedOnly} onPressedChange={filter}>Failures only</Toggle>
       {active.length > 1 && <button className="eu-btn" disabled={!!feed.offline} onClick={() => stopAll(active)}>
         <Square /> Stop all ({active.length})
       </button>}

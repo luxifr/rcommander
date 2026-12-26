@@ -14,14 +14,17 @@ test("the history width accepts zero for full width but not unusably small value
   for (const historyWidth of [-1, 5, 399]) assert.ok(!settings.safeParse({ ...defaults, historyWidth }).success);
 });
 
-test("environment settings win until the file overrides them, across restarts", async t => {
-  const { api, restart } = await setup(t, { env: { RCMD_THEME: "mono" }, settings: "theme: modern\n" });
+test("environment settings always win, even over overrides saved by earlier versions", async t => {
+  const { api, restart } = await setup(t, { env: { RCMD_THEME: "mono" },
+    settings: "theme:\n  value: modern\n  overrideEnv: true\ntransfers: 2\n" });
   const config: Config = await api("config");
   assert.equal(config.values.theme, "mono");
   assert.equal(config.file.theme, "modern");
-  await api("config", { file: config.file, overrides: ["theme"] }, "PUT");
+  assert.equal(config.values.transfers, 2);
+  await api("config", { file: { ...config.file, transfers: 3 } }, "PUT");
   await restart();
-  assert.equal((await api("config")).values.theme, "modern");
+  const { file, values }: Config = await api("config");
+  assert.deepEqual([file.theme, values.theme, values.transfers], ["modern", "mono", 3]);
 });
 
 test("bookmarks are validated, replaced by location and kept across restarts", async t => {
