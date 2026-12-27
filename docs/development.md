@@ -37,9 +37,9 @@ not the development demo.
 sh scripts/check.sh
 ```
 
-This runs the build, API tests, and browser tests. It requires rclone and
-Playwright's Chromium browser; install Chromium with `npx playwright install
-chromium`. The image check is run after building the Docker image:
+This runs the build, API tests, [quality gate](#quality-gate), and browser
+tests. It requires Node 22.13 or newer, rclone and Playwright's Chromium
+browser; install Chromium with `npx playwright install chromium`. The image check is run after building the Docker image:
 
 ```sh
 sh scripts/check-image.sh
@@ -60,6 +60,41 @@ sh scripts/check-updates.sh
 
 Third-party license information is in [the notice
 index](../THIRD-PARTY-NOTICES.md).
+
+## Quality gate
+
+```sh
+sh scripts/quality.sh
+```
+
+This runs the API tests with coverage and fails if the code is worse than
+[`scripts/quality/baseline.json`](../scripts/quality/baseline.json):
+
+- **Cyclomatic complexity:** the number of paths through a function; limit 10.
+- **Cognitive complexity:** how hard a function is to follow, with nesting
+  weighing extra; limit 15.
+- **Function length:** limit 80 lines.
+- **Promises and React hooks:** the number of findings per file.
+- **Coverage:** for the source files the API tests load, lines may drop by at
+  most 0.5 points and branches by 1.5, because timing changes which branches
+  run. Browser tests are not counted.
+- **Circular imports:** never allowed.
+
+For the first three, the baseline stores how far each file's functions exceed
+the limit in total. Every run also lists the functions with the highest
+cyclomatic and cognitive complexity.
+
+After an improvement, or when a regression is justified, record the new values
+and commit the baseline:
+
+```sh
+sh scripts/quality.sh --update
+```
+
+ESLint disable comments are ignored, so exceptions stay visible in the baseline
+diff. The tools have their own `package.json` in `scripts/quality/` because
+typescript-eslint does not support the app's TypeScript version yet. The script
+installs them when needed.
 
 ## Screenshots
 

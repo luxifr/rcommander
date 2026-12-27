@@ -11,6 +11,8 @@ report() { printf '%-28s %-12s %s\n' "$1" "$2" "$3"; }
 
 echo "== npm packages"
 npm outdated || [ $? -eq 1 ]
+echo "== quality gate packages"
+npm outdated --prefix scripts/quality || [ $? -eq 1 ]
 echo "== npm advisories"
 npm audit || [ $? -eq 1 ]
 
