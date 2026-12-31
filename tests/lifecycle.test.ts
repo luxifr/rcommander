@@ -175,9 +175,10 @@ test("preflight predicts what the transfer then does, including immutable timest
   const request = { action: "copy", destination: { remote: "to", path: "" },
     sources: [{ remote: "from", path: "set", dir: true }, file(odd), file("loose"), file("gone")] };
   const report = await api("preflight", request);
-  assert.deepEqual({ ...report, examples: report.examples.sort() }, {
+  const conflicts = ["set/differs", "set/sub/touched"];
+  assert.deepEqual({ ...report, examples: report.examples.sort(), conflictPaths: report.conflictPaths.sort() }, {
     files: 2, bytes: 8, unknownSizes: 0, same: 2, conflicts: 2, missing: ["from:gone"], overwrite: false,
-    examples: ["set/differs", "set/sub/touched"],
+    examples: conflicts, conflictPaths: conflicts,
   });
   assert.equal(existsSync(join(root, "to/loose")), false);
   assert.equal(existsSync(join(root, "to/set/sub/new")), false);
@@ -198,4 +199,57 @@ test("preflight predicts what the transfer then does, including immutable timest
   await api("config", { file: { ...values, overwrite: true } }, "PUT");
   const replacing = await api("preflight", { ...request, sources: request.sources.slice(0, 1) });
   assert.deepEqual([replacing.files, replacing.same, replacing.conflicts, replacing.examples], [1, 3, 1, ["set/differs"]]);
+});
+
+for (const overwrite of [true, false]) test(`preflight and queued transfers honor overwrite=${overwrite}`, async t => {
+  const { root, api, until } = await setup(t, { settings: `overwrite: ${!overwrite}` });
+  const action = overwrite ? "copy" : "move";
+  const request = { action, destination: { remote: "to", path: "" },
+    sources: [{ remote: "from", path: "batch", dir: true }] };
+  const paths = Array.from({ length: 24 }, (_, i) => `conflict-${i}`);
+  const put = (side: string, name: string, content: string) => {
+    const path = join(root, side, "batch", name);
+    writeFileSync(path, content);
+    utimesSync(path, 1e9, 1e9);
+  };
+  for (const side of ["from", "to"]) {
+    mkdirSync(join(root, side, "batch"));
+    put(side, "matching", "same");
+    for (const name of paths) put(side, name, side === "from" ? "replacement" : "original");
+  }
+  put("from", "new", "new file");
+  put("to", "destination-only", "keep");
+
+  assert.equal((await api("preflight", request)).overwrite, !overwrite);
+  const report = await api("preflight", { ...request, overwrite });
+  assert.equal(report.overwrite, overwrite);
+  assert.equal(report.same, 1);
+  assert.equal(report.conflicts, paths.length);
+  assert.equal(report.files, overwrite ? paths.length + 1 : 1);
+  assert.deepEqual(report.conflictPaths.sort(), paths.map(name => `batch/${name}`).sort());
+  for (const endpoint of ["preflight", "transfer"]) {
+    await assert.rejects(api(endpoint, { ...request, overwrite: "true" }), /expected boolean/i);
+  }
+
+  const [blocker] = await copier(root, api)("blocker");
+  const [id] = await api("transfer", { ...request, overwrite });
+  const [omitted] = await api("transfer", request);
+  const queued = await api(`jobs/${id}`);
+  assert.equal(queued.state, "queued");
+  assert.equal(queued.options.overwrite, report.overwrite);
+  assert.equal((await api(`jobs/${omitted}`)).options.overwrite, !overwrite);
+  const { file } = await api("config");
+  assert.equal(file.overwrite, !overwrite);
+  await api("config", { file: { ...file, overwrite } }, "PUT");
+  await api("config", { file }, "PUT");
+  await api("jobs/stop", { ids: [blocker, omitted] });
+
+  assert.equal((await until(id, finished)).state, overwrite ? "done" : "failed");
+  for (const name of paths) {
+    assert.equal(readFileSync(join(root, "to/batch", name), "utf8"), overwrite ? "replacement" : "original");
+    assert.equal(existsSync(join(root, "from/batch", name)), true);
+  }
+  assert.equal(readFileSync(join(root, "to/batch/destination-only"), "utf8"), "keep");
+  assert.equal(readFileSync(join(root, "to/batch/new"), "utf8"), "new file");
+  assert.equal(existsSync(join(root, "from/batch/new")), action === "copy");
 });

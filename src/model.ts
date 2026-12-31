@@ -51,6 +51,7 @@ export const transfer = z.object({
   action: z.enum(["copy", "move"]),
   sources: z.array(source).min(1),
   destination: location,
+  overwrite: z.boolean().optional(),
 });
 export type Place = z.infer<typeof location>;
 export type Source = z.infer<typeof source>;
@@ -139,6 +140,7 @@ export interface Preflight {
   same: number;
   conflicts: number;
   examples: string[];
+  conflictPaths: string[];
   missing: string[];
   overwrite: boolean;
 }

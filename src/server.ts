@@ -63,16 +63,17 @@ app.post("/api/mkdir", async (req, res) => {
 app.post("/api/transfer", async (req, res) => {
   const request = transfer.parse(req.body);
   await verify(request.destination, ...request.sources);
-  res.status(202).json(enqueue(plan(request)));
+  res.status(202).json(enqueue(plan(request), { overwrite: request.overwrite }));
 });
 app.post("/api/preflight", async (req, res) => {
   const request = transfer.parse(req.body);
-  await verify(request.destination, ...request.sources);
-  plan(request);
-  // Closing the dialog drops the request, which also ends the remote scan.
+  // Closing the dialog or changing overwrite cancels this preflight.
   const closed = new AbortController();
   res.on("close", () => closed.abort());
   try {
+    await verify(request.destination, ...request.sources);
+    closed.signal.throwIfAborted();
+    plan(request);
     res.json(await preflight(request, closed.signal));
   } catch (err) {
     if (!closed.signal.aborted) throw err;
