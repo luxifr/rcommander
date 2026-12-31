@@ -13,7 +13,14 @@ refresh credentials.
 The GitHub Actions workflow publishes stable SemVer tags such as `v1.2.3` to
 Docker Hub as `<namespace>/rcommander:v1.2.3`. For commits reachable from
 `main`, it also publishes `:v1` and `:latest`; other tagged commits get only
-their version-specific tag.
+their version-specific tag. Main releases also create a GitHub Release with
+documentation-based release notes, a compressed Docker image, a source archive,
+and a CycloneDX SBOM. The GitHub Release is drafted before the Docker Hub push
+and published only after the push succeeds.
+
+The workflow can be manually dispatched from `main` to retry the latest stable
+tag. It rejects older tags to avoid rebuilding an old release or moving the
+Docker Hub aliases backwards.
 
 To configure publishing:
 
@@ -25,6 +32,11 @@ To configure publishing:
    `<namespace>/rcommander` (for example, `your-user/rcommander`).
 4. Push a stable version tag, for example `git tag v1.2.3 && git push origin
    v1.2.3`.
+
+Release-note generation uses Copilot CLI through the workflow's `GITHUB_TOKEN`
+and `copilot-requests: write` permission; no additional AI secret is required.
+In this personal repository, usage is billed to the repository owner's Copilot
+seat.
 
 The image defaults to `HOST=0.0.0.0`, `PORT=8787`,
 `RCLONE_CONFIG=/config/rclone.conf`, and `RCMD_DATA=/data`. Outside Docker, the

@@ -63,17 +63,26 @@ sh scripts/check-updates.sh
 Pushing a stable `vMAJOR.MINOR.PATCH` tag on `main` runs
 `.github/workflows/publish-image.yml`. For main-branch releases, the workflow
 compares the tagged `README.md` and Markdown under `docs/` with the previous
-stable release and uses GitHub Models to draft customer-facing notes. It builds
-the Docker image, generates the CycloneDX SBOM with the pinned Trivy version,
-and creates source and compressed image archives. These assets and the notes
-are added to a GitHub Release draft before the image is pushed to Docker Hub;
-the release is published only after the push succeeds. If the push fails, the
-release remains a draft.
+stable release and uses Copilot CLI to draft customer-facing notes. It builds
+the Docker image from the tagged source, generates the CycloneDX SBOM with the
+pinned Trivy version, and creates source and compressed image archives. These
+assets and the notes are added to a GitHub Release draft before the image is
+pushed to Docker Hub; the release is published only after the push succeeds. If
+the push fails, the release remains a draft.
 
-The workflow uses `GITHUB_TOKEN` with `contents: write` and `models: read`, plus
-the existing `DOCKERHUB_IMAGE` Actions variable and `DOCKERHUB_USERNAME` and
-`DOCKERHUB_TOKEN` secrets. Tags not on `main` retain the existing behavior of
-pushing only the versioned Docker image, without creating a GitHub Release.
+The workflow uses `GITHUB_TOKEN` with `contents: write` for releases and
+`copilot-requests: write` for Copilot CLI, plus the existing `DOCKERHUB_IMAGE`
+Actions variable and `DOCKERHUB_USERNAME` and `DOCKERHUB_TOKEN` secrets. The
+Copilot CLI receives only the release-tag metadata and documentation diff; tool
+use and repository custom instructions are disabled. No Copilot PAT or AI
+provider secret is needed. In this personal repository, Copilot usage is billed
+to the repository owner's Copilot seat. Tags not on `main` retain the existing
+behavior of pushing only the versioned Docker image, without creating a GitHub
+Release.
+
+To retry a failed main-branch release, use **Run workflow** from `main` and
+enter its tag. Manual runs accept only the latest stable tag reachable from
+`main`, so older tags cannot move the Docker Hub aliases backwards.
 
 For a manual draft, ask Copilot to use the `release-notes` skill in
 `.github/skills/release-notes/` for a release tag. The skill uses Copilot's
