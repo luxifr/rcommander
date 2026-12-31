@@ -58,6 +58,28 @@ Node without changing anything:
 sh scripts/check-updates.sh
 ```
 
+## Release notes and publishing
+
+Pushing a stable `vMAJOR.MINOR.PATCH` tag on `main` runs
+`.github/workflows/publish-image.yml`. For main-branch releases, the workflow
+compares the tagged `README.md` and Markdown under `docs/` with the previous
+stable release and uses GitHub Models to draft customer-facing notes. It builds
+the Docker image, generates the CycloneDX SBOM with the pinned Trivy version,
+and creates source and compressed image archives. These assets and the notes
+are added to a GitHub Release draft before the image is pushed to Docker Hub;
+the release is published only after the push succeeds. If the push fails, the
+release remains a draft.
+
+The workflow uses `GITHUB_TOKEN` with `contents: write` and `models: read`, plus
+the existing `DOCKERHUB_IMAGE` Actions variable and `DOCKERHUB_USERNAME` and
+`DOCKERHUB_TOKEN` secrets. Tags not on `main` retain the existing behavior of
+pushing only the versioned Docker image, without creating a GitHub Release.
+
+For a manual draft, ask Copilot to use the `release-notes` skill in
+`.github/skills/release-notes/` for a release tag. The skill uses Copilot's
+active model and returns notes in chat without editing files or publishing a
+release.
+
 Third-party license information is in [the notice
 index](../THIRD-PARTY-NOTICES.md).
 
