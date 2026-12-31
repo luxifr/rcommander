@@ -66,20 +66,21 @@ async function sameTimes(unit: Unit, names: string[], signal: AbortSignal) {
   });
 }
 
-async function identical(unit: Unit, overwrite: boolean, signal: AbortSignal) {
-  const { match } = await rc<{ match: string[] | null }>("sync/copy", {
-    srcFs: address(unit.from), dstFs: address(unit.to), match: true,
+async function compare(unit: Unit, overwrite: boolean, signal: AbortSignal) {
+  const { match, differ, error } = await rc<{ match: string[]; differ?: string[]; error: string[] }>("sync/copy", {
+    srcFs: address(unit.from), dstFs: address(unit.to), match: true, differ: overwrite, error: true,
     _config: { DryRun: true, Immutable: false, ...(unit.names && { MaxDepth: 1 }) },
     ...(unit.names && { _filter: { IncludeRule: unit.names.map(name => `/${name.replace(/[\\*?[\]{}]/g, "\\$&")}`) } }),
   }, signal);
-  const names = match ?? [];
-  return new Set(overwrite || !names.length ? names : await sameTimes(unit, names, signal));
+  if (error.length) throw new Error(`Could not compare: ${address(unit.from)} (${error[0]})`);
+  const names = overwrite || !match.length ? match : await sameTimes(unit, match, signal);
+  return { same: new Set(names), differing: new Set(differ) };
 }
 
 export async function preflight(request: Transfer, signal: AbortSignal): Promise<Preflight> {
-  const { overwrite } = config.values;
+  const overwrite = request.overwrite ?? config.values.overwrite;
   const result: Preflight = {
-    files: 0, bytes: 0, unknownSizes: 0, same: 0, conflicts: 0, examples: [], missing: [], overwrite,
+    files: 0, bytes: 0, unknownSizes: 0, same: 0, conflicts: 0, examples: [], conflictPaths: [], missing: [], overwrite,
   };
   for (const unit of units(request)) {
     const [files, there] = await Promise.all([contents(unit.from, unit, false, signal), existing(unit, signal)]);
@@ -87,12 +88,17 @@ export async function preflight(request: Transfer, signal: AbortSignal): Promise
       if (!files.has(name)) result.missing.push(address({ ...unit.from, path: unit.from.path ? `${unit.from.path}/${name}` : name }));
     }
     const collides = [...files.keys()].some(name => there.has(name));
-    const same = collides ? await identical(unit, overwrite, signal) : new Set<string>();
+    const comparison = collides ? await compare(unit, overwrite, signal) : undefined;
     for (const [name, { Size: size }] of files) {
-      if (there.has(name)) {
-        if (same.has(name)) { result.same++; continue; }
+      const target = there.get(name);
+      if (target) {
+        if (target.IsDir) throw new Error(`A destination folder already exists at ${address(unit.to)}/${name}`);
+        if (comparison?.same.has(name)) { result.same++; continue; }
+        if (overwrite && !comparison?.differing.has(name)) {
+          throw new Error(`Could not compare: ${address(unit.from)}/${name}`);
+        }
         result.conflicts++;
-        if (result.examples.length < 20) result.examples.push(unit.prefix + name);
+        result.conflictPaths.push(unit.prefix + name);
         if (!overwrite) continue;
       }
       result.files++;
@@ -100,5 +106,6 @@ export async function preflight(request: Transfer, signal: AbortSignal): Promise
       else result.bytes += size;
     }
   }
+  result.examples = result.conflictPaths.slice(0, 20);
   return result;
 }

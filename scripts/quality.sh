@@ -1,0 +1,10 @@
+#!/bin/sh
+# Compare code quality with scripts/quality/baseline.json and run the API tests
+# for coverage. Pass --update to record the current values. Needs rclone.
+set -eu
+cd "$(dirname "$0")/.."
+tools=scripts/quality
+if [ ! "$tools/node_modules/.package-lock.json" -nt "$tools/package-lock.json" ]; then
+  npm ci --prefix "$tools" --no-audit --no-fund
+fi
+exec node "$tools/quality.mjs" "$@"

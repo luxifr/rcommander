@@ -37,7 +37,8 @@ async function mockApi(page: Page) {
       })) });
     }
     if (endpoint === "/api/preflight") return route.fulfill({ json: {
-      files: 1, bytes: 10, unknownSizes: 0, same: 0, conflicts: 0, examples: [], missing: [], overwrite: false,
+      files: 1, bytes: 10, unknownSizes: 0, same: 0, conflicts: 0, examples: [], conflictPaths: [],
+      missing: [], overwrite: req.postDataJSON().overwrite,
     } });
     if (endpoint === "/api/status") return route.fulfill({ json: { revision: 1, ...summarize([]) } });
     if (endpoint === "/api/jobs" || endpoint === "/api/transfer") return route.fulfill({ json: [] });
@@ -236,6 +237,12 @@ test("mobile acts only on what is ticked in the visible pane and targets the oth
   await enabled([]);
   await page.getByText("A · Workspace:").click();
   await action("Move").click();
+  const dialog = page.getByRole("dialog");
+  const slider = dialog.getByRole("slider", { name: "Files at once" });
+  await expect(slider).toHaveValue(String(defaults.transfers));
+  const overwriteBox = await dialog.getByRole("switch", { name: "Overwrite existing files" }).boundingBox();
+  expect((await slider.boundingBox())!.x).toBeGreaterThan(overwriteBox!.x + overwriteBox!.width);
+  expect(await dialog.locator(".body").evaluate(el => el.scrollWidth <= el.clientWidth)).toBe(true);
   const request = page.waitForRequest("**/api/transfer");
   await page.getByText("Confirm Move").click();
   const body = (await request).postDataJSON();
@@ -834,34 +841,108 @@ test("retry all offers a checklist and acknowledge all clears the flags", async 
   await expect(page.getByRole("button", { name: /^Acknowledge all/ })).toHaveCount(0);
 });
 
-test("the copy dialog reports size and conflicts without blocking confirmation", async ({ page }) => {
-  let release = () => {};
-  const held = new Promise<void>(resolve => { release = resolve; });
-  await page.route("**/api/preflight", async route => {
-    expect(route.request().postDataJSON()).toMatchObject({ action: "copy", destination: { remote: "Archive", path: "" } });
-    await held;
-    return route.fulfill({ json: { files: 1200, bytes: 3 * 1024 ** 3, unknownSizes: 0, same: 5, conflicts: 22,
-      examples: ["folder/clash.txt"], missing: [], overwrite: false } });
+for (const initial of [false, true]) test(`the transfer dialog overrides concurrency and overwrite (default ${initial}) for this transfer only`, async ({ page }) => {
+  const action = initial ? "move" : "copy";
+  const shortcut = initial ? "F6" : "F5";
+  const confirm = initial ? "Confirm Move" : "Confirm Copy";
+  let effective = !initial;
+  const defaultTransfers = initial ? 12 : 3;
+  let effectiveTransfers = defaults.transfers;
+  await page.route("**/api/config", route => {
+    expect(route.request().method()).toBe("GET");
+    return route.fulfill({ json: {
+      values: { ...defaults, overwrite: effective, transfers: effectiveTransfers }, file: defaults, environment: {},
+    } });
   });
+  const held = Promise.withResolvers<void>();
+  const firstHandled = Promise.withResolvers<void>();
+  const paths = Array.from({ length: 22 }, (_, i) => `folder/clash-${i}.txt`);
+  const requests: unknown[] = [];
+  await page.route("**/api/preflight", async route => {
+    const body = route.request().postDataJSON();
+    requests.push(body);
+    if (requests.length === 1) {
+      await held.promise;
+      try {
+        await route.fulfill({ status: 500, json: { error: "stale preflight" } });
+      } finally {
+        firstHandled.resolve();
+      }
+      return;
+    }
+    const conflictPaths = body.overwrite === initial ? [] : paths;
+    await route.fulfill({ json: { files: 1200, bytes: 3 * 1024 ** 3, unknownSizes: 0, same: 5,
+      conflicts: conflictPaths.length, conflictPaths, examples: conflictPaths.slice(0, 20), missing: [], overwrite: body.overwrite } });
+  });
+  await page.goto("/");
+  await expect(page.getByLabel("Mark one.txt")).toBeVisible();
+  effective = initial; // A shared setting may have changed since the app loaded.
+  effectiveTransfers = defaultTransfers;
+  await page.keyboard.press(shortcut);
+  const dialog = page.getByRole("dialog");
+  const toggle = dialog.getByRole("switch", { name: "Overwrite existing files" });
+  const slider = dialog.getByRole("slider", { name: "Files at once" });
+  const checking = dialog.getByRole("progressbar", { name: "Checking both sides" });
+  const list = dialog.getByRole("list", { name: "Conflicting paths", includeHidden: true });
+  const warning = (overwrite: boolean) => overwrite ? "Existing files may be overwritten." : "Existing files are protected against changes.";
+  await expect(toggle).toHaveAttribute("aria-checked", String(initial));
+  await expect(dialog).toContainText(warning(initial));
+  await expect(checking).toBeVisible();
+  await expect(checking).not.toHaveAttribute("aria-valuenow");
+  await expect(list).toHaveCount(0);
+  await expect(dialog.getByRole("button", { name: confirm })).toBeEnabled();
+  await expect.poll(() => requests.length).toBe(1);
+  await expect(slider).toHaveValue(String(defaultTransfers));
+  await slider.press(initial ? "ArrowLeft" : "ArrowRight");
+  const chosenTransfers = defaultTransfers + (initial ? -1 : 1);
+  await expect(slider).toHaveValue(String(chosenTransfers));
+  await toggle.click();
+  await expect(toggle).toHaveAttribute("aria-checked", String(!initial));
+  await expect(dialog).toContainText(warning(!initial));
+  await expect(dialog).toContainText(`1,200 files to ${action} · 3.0 GiB`);
+  await expect(checking).toHaveCount(0);
+  await expect(dialog).toContainText("5 identical files already there");
+  await dialog.getByText(`22 existing files will be ${initial ? "kept and reported as failed" : "replaced"}`).click();
+  await expect(list.getByRole("listitem")).toHaveText(paths);
+  held.resolve();
+  await firstHandled.promise;
+  await expect(dialog).not.toContainText("stale preflight");
+  await expect(list.getByRole("listitem")).toHaveText(paths);
+
+  const request = page.waitForRequest("**/api/transfer");
+  await dialog.getByRole("button", { name: confirm }).click();
+  const submitted = (await request).postDataJSON();
+  expect(submitted).toMatchObject({
+    action, destination: { remote: "Archive", path: "" }, overwrite: !initial, transfers: chosenTransfers,
+  });
+  const { action: sentAction, sources, destination } = submitted;
+  const preflight = { action: sentAction, sources, destination };
+  expect(requests).toEqual([{ ...preflight, overwrite: initial }, { ...preflight, overwrite: !initial }]);
+  await expect(dialog).toHaveCount(0);
+  await page.keyboard.press(shortcut);
+  await expect(toggle).toHaveAttribute("aria-checked", String(initial));
+  await expect(slider).toHaveValue(String(defaultTransfers));
+  await expect(dialog).toContainText(`1,200 files to ${action}`);
+  await expect(list).toHaveCount(0);
+  await page.keyboard.press("Escape");
+  await page.keyboard.press("F8");
+  await expect(dialog.getByRole("button", { name: "Confirm Delete" })).toBeVisible();
+  await expect(toggle).toHaveCount(0);
+  await expect(slider).toHaveCount(0);
+});
+
+test("a failed transfer preflight does not claim there are no replacements or block confirmation", async ({ page }) => {
+  await page.route("**/api/config", route => route.fulfill({ json: {
+    values: { ...defaults, overwrite: true }, file: defaults, environment: { overwrite: "RCMD_OVERWRITE" },
+  } }));
+  await page.route("**/api/preflight", route => route.fulfill({ status: 500, json: { error: "remote is down" } }));
   await page.goto("/");
   await expect(page.getByLabel("Mark one.txt")).toBeVisible();
   await page.keyboard.press("F5");
   const dialog = page.getByRole("dialog");
-  const checking = dialog.getByRole("progressbar", { name: "Checking both sides" });
-  await expect(checking).toBeVisible();
-  await expect(checking).not.toHaveAttribute("aria-valuenow");
-  await expect(page.getByRole("button", { name: "Confirm Copy" })).toBeEnabled();
-  release();
-  await expect(dialog).toContainText("1,200 files to copy · 3.0 GiB");
-  await expect(checking).toHaveCount(0);
-  await expect(dialog).toContainText("5 identical files already there");
-  await dialog.getByText("22 existing files will be kept and reported as failed").click();
-  await expect(dialog.getByText("folder/clash.txt")).toBeVisible();
-  await expect(dialog).toContainText("and 21 more");
-  await page.keyboard.press("Escape");
-  await page.route("**/api/preflight", route => route.fulfill({ status: 500, json: { error: "remote is down" } }));
-  await page.keyboard.press("F5");
   await expect(dialog).toContainText("Could not check ahead: Error: remote is down");
+  await expect(dialog).toContainText("Existing files may be overwritten.");
+  await expect(dialog.getByRole("list", { name: "Conflicting paths", includeHidden: true })).toHaveCount(0);
   await expect(page.getByRole("button", { name: "Confirm Copy" })).toBeEnabled();
 });
 

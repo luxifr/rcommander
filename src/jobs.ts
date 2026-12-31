@@ -134,8 +134,12 @@ export function stop(ids: Set<string>) {
   drain();
 }
 
-export function enqueue(requests: Request[], retried: Job[] = []) {
-  const { transfers, retries, overwrite } = config.values;
+export function enqueue(requests: Request[], {
+  retried = [], overwrite = config.values.overwrite, transfers = config.values.transfers,
+}: {
+  retried?: Job[]; overwrite?: boolean; transfers?: number;
+} = {}) {
+  const { retries } = config.values;
   const added: Job[] = requests.map(request => ({
     ...request, id: randomUUID(), created: Date.now(), state: "queued", errors: [],
     options: { transfers, retries, overwrite },
@@ -165,7 +169,7 @@ export function acknowledge(reviewed: Job[]) {
 export function retry(ids: Set<string>) {
   const again = retryable(jobs).filter(job => ids.has(job.id));
   if (!again.length) throw new Conflict("Nothing to retry. See the latest attempts.");
-  return enqueue(again.map(({ action, source, target, id }) => ({ action, source, target, retryOf: id })), again);
+  return enqueue(again.map(({ action, source, target, id }) => ({ action, source, target, retryOf: id })), { retried: again });
 }
 
 export function recover() {

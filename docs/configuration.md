@@ -51,5 +51,11 @@ next time settings are saved in the app.
 | `overwrite` | `RCMD_OVERWRITE` | `false` |
 | `pollMs` | `RCMD_POLL_MS` | 1500 ms (500–30000) |
 
+`overwrite` and `transfers` set the starting choices in Copy and Move dialogs.
+The dialog's choices are saved with the queued job without changing settings.
+Requests to `/api/transfer` may include an `overwrite` boolean and a `transfers`
+integer from 1 to 64; omitted values use the effective configured defaults.
+Requests to `/api/preflight` still use the configured `overwrite` when omitted.
+
 The server-level variables `HOST`, `PORT`, `RCMD_DATA`, and `RCLONE_CONFIG`
 are deployment settings. See [deployment](deployment.md).

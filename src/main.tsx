@@ -3,7 +3,7 @@ import { createRoot } from "react-dom/client";
 import { ArrowLeftRight, ChevronRight, CircleHelp, Settings2, X } from "lucide-react";
 import { EvaShell } from "./components/evangelion/shell";
 import { playSfx, setSfxEnabled } from "./components/evangelion/sfx";
-import { address, basename, defaults, join, type Config, type Entry, type Job, type Place, type Settings, type Source } from "./model";
+import { address, basename, defaults, join, transfersRange, type Config, type Entry, type Job, type Place, type Settings, type Source, type Transfer } from "./model";
 import { api, useJobs, useMobile } from "./client";
 import { Pane, usePane } from "./Pane";
 import { Bookmarks, useBookmarks } from "./Bookmarks";
@@ -11,6 +11,7 @@ import { readExplorer, useSaveExplorer } from "./explorerState";
 import { History, Monitor, RetryAll } from "./Monitor";
 import { PreflightSummary } from "./PreflightSummary";
 import { SettingsForm } from "./Settings";
+import { EvaSlider, EvaSwitch } from "./controls";
 import { Help } from "./Help";
 import { IconButton, TipButton, TipProvider } from "./Tip";
 import { Input } from "@ui-sdk/react/input";
@@ -20,13 +21,43 @@ const keys = {
   F1: "Help", F3: "View", F4: "Rename", F5: "Copy", F6: "Move", F7: "Mkdir", F8: "Delete", F9: "Settings", F10: "History",
 } as const;
 type Action = typeof keys[keyof typeof keys];
+type TransferOptions = Required<Pick<Transfer, "overwrite" | "transfers">>;
 type Modal =
   | { title: "Help" | "Settings" | "History" }
   | { title: "Clear history" | "Stop all" | "Retry all"; jobs: Job[] }
   | { title: "View"; item: Source }
   | { title: "Mkdir" | "Rename"; place: Place; item?: Source }
-  | { title: "Copy" | "Move" | "Delete"; sources: Source[]; destination?: Place }
+  | { title: "Copy" | "Move"; sources: Source[]; destination: Place; options?: TransferOptions }
+  | { title: "Delete"; sources: Source[] }
   | { title: "Retry" | "Stop"; job: Job };
+
+const overwriteWarning = (overwrite: boolean) => overwrite
+  ? "Existing files may be overwritten." : "Existing files are protected against changes.";
+
+function TransferControls({ request, change, busy }: {
+  request: Transfer & TransferOptions; change: (options: TransferOptions) => void; busy: boolean;
+}) {
+  const { action, sources, destination, overwrite, transfers } = request;
+  const overwriteLabel = "Overwrite existing files";
+  const transfersLabel = "Files at once";
+  return <>
+    <div className="transfer-options">
+      <label className="transfer-overwrite">
+        <EvaSwitch label={overwriteLabel} value={overwrite} disabled={busy}
+          change={value => change({ overwrite: value, transfers })} />
+        {overwriteLabel}
+      </label>
+      <div className="transfer-concurrency">
+        <span>{transfersLabel}</span>
+        <EvaSlider label={transfersLabel} {...transfersRange} value={transfers} disabled={busy}
+          change={value => change({ overwrite, transfers: value })} />
+      </div>
+    </div>
+    <PreflightSummary key={Number(overwrite)} action={action} sources={sources} destination={destination} overwrite={overwrite} />
+    <p>{overwriteWarning(overwrite)}
+      {action === "move" && " Transferred files will be removed from the source."}</p>
+  </>;
+}
 
 function Dialog({ title, close, children, error }: {
   title: string; close: () => void; children: ReactNode; error: string;
@@ -88,6 +119,12 @@ function Commander({ initial, remotes }: { initial: Config; remotes: string[] })
   const [modal, setModal] = useState<Modal>();
   const [error, fail] = useState("");
   const [busy, lock] = useState(false);
+  const transferModal = modal?.title === "Copy" || modal?.title === "Move" ? modal : undefined;
+  const pendingTransfer = transferModal?.options ? undefined : transferModal;
+  const transferRequest = transferModal?.options && {
+    action: transferModal.title === "Copy" ? "copy" : "move",
+    sources: transferModal.sources, destination: transferModal.destination, ...transferModal.options,
+  } satisfies Transfer;
   const dragging = useRef<Source[]>([]);
   const feed = useJobs(opts.pollMs);
   const bookmarks = useBookmarks();
@@ -105,6 +142,18 @@ function Commander({ initial, remotes }: { initial: Config; remotes: string[] })
   const single = mobile ? (sources.length === 1 ? sources[0] : undefined) : current.current;
   useEffect(() => { if (completed) refresh(n => n + 1); }, [completed]);
   useEffect(() => { setSfxEnabled(opts.sound); }, [opts.sound]);
+  useEffect(() => {
+    if (!pendingTransfer) return;
+    const closed = new AbortController();
+    // Another client may have saved new defaults since this client loaded.
+    api<Config>("config", undefined, "GET", closed.signal).then(({ values: { overwrite, transfers } }) => {
+      if (!closed.signal.aborted) setModal(current =>
+        current === pendingTransfer ? { ...pendingTransfer, options: { overwrite, transfers } } : current);
+    }).catch(err => {
+      if (!closed.signal.aborted) fail(`Could not load transfer defaults: ${err}`);
+    });
+    return () => closed.abort();
+  }, [pendingTransfer]);
   useEffect(() => {
     const shell = document.querySelector<HTMLElement>(".eu-shell")!;
     shell.style.setProperty("--text", `${opts.fontSize}px`);
@@ -200,7 +249,7 @@ function Commander({ initial, remotes }: { initial: Config; remotes: string[] })
     window.addEventListener("keydown", key);
     return () => window.removeEventListener("keydown", key);
   });
-  const transferWarning = opts.overwrite ? "Existing files may be overwritten." : "Existing files are protected against changes.";
+  const transferWarning = overwriteWarning(opts.overwrite);
   return <EvaShell theme={opts.theme} postProcessing={opts.glow} className="console"><TipProvider>
     <div className="top">
       <h1>R<span>COMMANDER</span></h1>
@@ -282,19 +331,19 @@ function Commander({ initial, remotes }: { initial: Config; remotes: string[] })
       {"sources" in modal && <>
         <h3>{modal.sources.length} selected</h3>
         {modal.sources.map(item => <div className="source-line" key={address(item)}>{address(item)}</div>)}
-        {modal.destination && <h3>To · {address(modal.destination)}/</h3>}
-        {modal.destination && modal.title !== "Delete" && <PreflightSummary
-          action={modal.title === "Move" ? "move" : "copy"} sources={modal.sources} destination={modal.destination} />}
-        <p>{modal.title === "Delete" ? "Permanently delete these items and all their contents?" :
-          `${transferWarning}${modal.title === "Move" ? " Transferred files will be removed from the source." : ""}`}</p>
+        {transferModal && <h3>To · {address(transferModal.destination)}/</h3>}
+        {pendingTransfer && !error && <p role="status">Loading transfer defaults…</p>}
+        {transferModal && transferRequest && <TransferControls request={transferRequest} busy={busy}
+          change={options => setModal({ ...transferModal, options })} />}
+        {modal.title === "Delete" && <p>Permanently delete these items and all their contents?</p>}
         <div className="actions">
           <button className="eu-btn" disabled={busy} onClick={() => show()}>Cancel</button>
-          <button className="eu-btn" data-variant={modal.title === "Delete" ? "emergency" : "primary"} disabled={busy}
-            onClick={() => submit(async () => {
-              if (modal.title === "Delete") await api("delete", modal.sources);
-              else await api("transfer", { sources: modal.sources, action: modal.title.toLowerCase(), destination: modal.destination });
+          <button className="eu-btn" data-variant={modal.title === "Delete" ? "emergency" : "primary"}
+            disabled={busy || (modal.title !== "Delete" && !transferRequest)}
+            onClick={modal.title === "Delete" || transferRequest ? () => submit(async () => {
+              await (modal.title === "Delete" ? api("delete", modal.sources) : api("transfer", transferRequest));
               current.mark([]);
-            })}>Confirm {modal.title}</button>
+            }) : undefined}>Confirm {modal.title}</button>
         </div>
       </>}
       {modal.title === "Retry all" && <>

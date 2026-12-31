@@ -97,14 +97,16 @@ test("clearing history removes only the chosen jobs and never touches files", as
 });
 
 test("folder progress lists pending, active and completed files together", async t => {
-  const { root, api, until } = await setup(t, { env: { RCMD_TRANSFERS: "2" } });
+  const { root, api, until } = await setup(t, { env: { RCMD_TRANSFERS: "1" } });
   mkdirSync(join(root, "from/batch/sub"), { recursive: true });
   mkdirSync(join(root, "to/batch"));
   for (const dir of ["from", "to"]) writeFileSync(join(root, dir, "batch/same.txt"), "unchanged");
   writeFileSync(join(root, "from/batch/a.bin"), Buffer.alloc(2 * 1024 ** 2));
   writeFileSync(join(root, "from/batch/sub/a.bin"), Buffer.alloc(3 * 1024 ** 2));
   writeFileSync(join(root, "from/batch/b.bin"), Buffer.alloc(4 * 1024 ** 2));
-  const [batch] = await api("transfer", { action: "copy", destination, sources: [{ remote: "from", path: "batch", dir: true }] });
+  const [batch] = await api("transfer", {
+    action: "copy", destination, sources: [{ remote: "from", path: "batch", dir: true }], transfers: 2,
+  });
   let sawPending = false;
   let sawCompleted = false;
   for (let i = 0; i < 70; i++) {

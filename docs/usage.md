@@ -12,10 +12,19 @@ browser remembers pane locations and selections between visits.
 ## Copy, move, and delete
 
 Choose a destination and start a copy or move to review a preflight summary
-before confirming. It reports file and byte totals, identical files, and
-existing files that would be replaced or fail. It is a snapshot; remote files
-may change before the operation runs. Copying folders keeps their names and
-does not mirror deletions.
+before confirming. The **Overwrite existing files** switch and **Files at once**
+slider start at their configured defaults each time. Changes apply only to the
+transfer you confirm. The switch reruns preflight; the slider changes how many
+files can transfer at once within each job, not how many jobs can run at once.
+
+Preflight reports file and byte totals and matching files. Expand the conflict
+count to see every affected path: with overwrite on, differing files are
+replaced; with it off, conflicts are kept and reported as failed. Matching files
+are not listed as replacements. The report is a snapshot, not a guarantee:
+files can change before a job runs. You can confirm while the check is pending
+or if it fails, but then the replacement list is unavailable. Neither Copy
+nor Move deletes destination-only files. Move still removes transferred files
+from the source.
 
 Use the app's Help panel for controls and shortcuts.
 

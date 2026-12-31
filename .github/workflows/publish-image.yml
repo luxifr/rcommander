@@ -6,15 +6,21 @@ on:
       - 'v*.*.*'
 
 permissions:
-  contents: read
+  contents: write
+  models: read
 
 jobs:
   publish:
     runs-on: ubuntu-latest
+    timeout-minutes: 45
     steps:
       - uses: actions/checkout@v7
         with:
           fetch-depth: 0
+
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 26
 
       - name: Validate version tag
         id: version
@@ -46,18 +52,9 @@ jobs:
             echo "on_main=false" >> "$GITHUB_OUTPUT"
           fi
 
-      - name: Log in to Docker Hub
-        env:
-          DOCKERHUB_USERNAME: ${{ secrets.DOCKERHUB_USERNAME }}
-          DOCKERHUB_TOKEN: ${{ secrets.DOCKERHUB_TOKEN }}
-        run: echo "$DOCKERHUB_TOKEN" | docker login --username "$DOCKERHUB_USERNAME" --password-stdin
-
-      - name: Build and publish image
+      - name: Validate Docker Hub image
         env:
           DOCKERHUB_IMAGE: ${{ vars.DOCKERHUB_IMAGE }}
-          TAG: ${{ steps.version.outputs.tag }}
-          MAJOR_TAG: ${{ steps.version.outputs.major }}
-          ON_MAIN: ${{ steps.main.outputs.on_main }}
         shell: bash
         run: |
           if [[ -z "$DOCKERHUB_IMAGE" ]]; then
@@ -65,6 +62,23 @@ jobs:
             exit 1
           fi
 
+      - name: Generate release notes
+        if: steps.main.outputs.on_main == 'true'
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+          TAG: ${{ steps.version.outputs.tag }}
+          NOTES_FILE: ${{ runner.temp }}/release-notes.md
+        run: node scripts/generate-release-notes.mjs "$TAG" "$NOTES_FILE"
+
+      - name: Build image
+        id: image
+        env:
+          DOCKERHUB_IMAGE: ${{ vars.DOCKERHUB_IMAGE }}
+          TAG: ${{ steps.version.outputs.tag }}
+          MAJOR_TAG: ${{ steps.version.outputs.major }}
+          ON_MAIN: ${{ steps.main.outputs.on_main }}
+        shell: bash
+        run: |
           image="docker.io/${DOCKERHUB_IMAGE,,}"
           docker build --tag "$image:$TAG" .
 
@@ -72,9 +86,98 @@ jobs:
             docker tag "$image:$TAG" "$image:$MAJOR_TAG"
             docker tag "$image:$TAG" "$image:latest"
           fi
+          echo "image=$image" >> "$GITHUB_OUTPUT"
 
-          docker push "$image:$TAG"
-          if [[ "$ON_MAIN" == "true" ]]; then
-            docker push "$image:$MAJOR_TAG"
-            docker push "$image:latest"
+      - name: Read Trivy version
+        if: steps.main.outputs.on_main == 'true'
+        id: trivy_version
+        run: echo "version=$(cat scripts/trivy-version)" >> "$GITHUB_OUTPUT"
+
+      - uses: aquasecurity/setup-trivy@v0.3.1
+        if: steps.main.outputs.on_main == 'true'
+        with:
+          version: v${{ steps.trivy_version.outputs.version }}
+          cache: true
+
+      - name: Generate SBOM
+        if: steps.main.outputs.on_main == 'true'
+        env:
+          IMAGE: ${{ steps.image.outputs.image }}
+          TAG: ${{ steps.version.outputs.tag }}
+          OUTPUT: ${{ runner.temp }}/release-assets
+        run: sh scripts/scan-image.sh "$IMAGE:$TAG" "$OUTPUT"
+
+      - name: Prepare release assets
+        if: steps.main.outputs.on_main == 'true'
+        env:
+          IMAGE: ${{ steps.image.outputs.image }}
+          TAG: ${{ steps.version.outputs.tag }}
+        shell: bash
+        run: |
+          assets="$RUNNER_TEMP/release-assets"
+          mkdir -p "$assets"
+          docker save "$IMAGE:$TAG" | gzip -1 > "$assets/rcommander-$TAG-docker-image.tar.gz"
+          git archive --format=tar --prefix="rcommander-$TAG/" "$TAG" \
+            | gzip -1 > "$assets/rcommander-$TAG-source.tar.gz"
+
+      - name: Create or refresh GitHub Release draft
+        if: steps.main.outputs.on_main == 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ steps.version.outputs.tag }}
+          NOTES_FILE: ${{ runner.temp }}/release-notes.md
+          ASSETS_DIR: ${{ runner.temp }}/release-assets
+        shell: bash
+        run: |
+          image_asset="$ASSETS_DIR/rcommander-$TAG-docker-image.tar.gz"
+          source_asset="$ASSETS_DIR/rcommander-$TAG-source.tar.gz"
+          sbom_asset="$ASSETS_DIR/sbom.cdx.json"
+          release_assets=("$image_asset" "$source_asset" "$sbom_asset")
+
+          for asset in "${release_assets[@]}"; do
+            if [[ ! -s "$asset" ]]; then
+              echo "Expected release asset was not generated: $asset" >&2
+              exit 1
+            fi
+          done
+
+          if is_draft=$(gh release view "$TAG" --json isDraft --jq '.isDraft' 2>/dev/null); then
+            if [[ "$is_draft" != "true" ]]; then
+              echo "A published GitHub Release already exists for $TAG; refusing to replace it." >&2
+              exit 1
+            fi
+            gh release edit "$TAG" --draft --title "RCommander $TAG" --notes-file "$NOTES_FILE"
+            gh release upload "$TAG" "${release_assets[@]}" --clobber
+          else
+            gh release create "$TAG" --draft --verify-tag \
+              --title "RCommander $TAG" \
+              --notes-file "$NOTES_FILE" \
+              "${release_assets[@]}"
           fi
+
+      - name: Log in to Docker Hub
+        env:
+          DOCKERHUB_USERNAME: ${{ secrets.DOCKERHUB_USERNAME }}
+          DOCKERHUB_TOKEN: ${{ secrets.DOCKERHUB_TOKEN }}
+        run: echo "$DOCKERHUB_TOKEN" | docker login --username "$DOCKERHUB_USERNAME" --password-stdin
+
+      - name: Push image to Docker Hub
+        env:
+          IMAGE: ${{ steps.image.outputs.image }}
+          TAG: ${{ steps.version.outputs.tag }}
+          MAJOR_TAG: ${{ steps.version.outputs.major }}
+          ON_MAIN: ${{ steps.main.outputs.on_main }}
+        shell: bash
+        run: |
+          docker push "$IMAGE:$TAG"
+          if [[ "$ON_MAIN" == "true" ]]; then
+            docker push "$IMAGE:$MAJOR_TAG"
+            docker push "$IMAGE:latest"
+          fi
+
+      - name: Publish GitHub Release
+        if: steps.main.outputs.on_main == 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ steps.version.outputs.tag }}
+        run: gh release edit "$TAG" --draft=false
