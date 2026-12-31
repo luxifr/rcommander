@@ -253,3 +253,30 @@ for (const overwrite of [true, false]) test(`preflight and queued transfers hono
   assert.equal(readFileSync(join(root, "to/batch/new"), "utf8"), "new file");
   assert.equal(existsSync(join(root, "from/batch/new")), action === "copy");
 });
+
+test("queued transfers keep their concurrency override or the configured default", async t => {
+  const { root, api, until } = await setup(t, { settings: "transfers: 5" });
+  const request = {
+    action: "copy", destination: { remote: "to", path: "" },
+    sources: [{ remote: "from", path: "file.txt", dir: false }],
+  };
+  writeFileSync(join(root, "from/file.txt"), "file");
+  for (const transfers of [0, 65, 1.5, "2"]) {
+    await assert.rejects(api("transfer", { ...request, transfers }), /at transfers/);
+  }
+
+  const [blocker] = await copier(root, api)("blocker");
+  const [overridden] = await api("transfer", { ...request, transfers: 2 });
+  const [inherited] = await api("transfer", request);
+  assert.equal((await api(`jobs/${overridden}`)).state, "queued");
+  const { file } = await api("config");
+  assert.equal(file.transfers, 5);
+  await api("config", { file: { ...file, transfers: 9 } }, "PUT");
+  await api(`jobs/${blocker}/stop`, {});
+
+  for (const [id, transfers] of [[overridden, 2], [inherited, 5]] as const) {
+    const job = await until(id, finished);
+    assert.equal(job.state, "done");
+    assert.equal(job.options.transfers, transfers);
+  }
+});

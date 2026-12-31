@@ -1,5 +1,7 @@
 import { z } from "zod";
 
+export const transfersRange = { min: 1, max: 64 };
+
 export const settings = z.strictObject({
   theme: z.enum(["original", "modern", "mono"]),
   accent: z.string().regex(/^$|^#[\da-fA-F]{6}$/, "Use #RRGGBB or leave blank"),
@@ -12,7 +14,7 @@ export const settings = z.strictObject({
   rightRemote: z.string(),
   showHidden: z.boolean(),
   parallelJobs: z.int().min(1).max(16),
-  transfers: z.int().min(1).max(64),
+  transfers: z.int().min(transfersRange.min).max(transfersRange.max),
   retries: z.int().min(1).max(10),
   overwrite: z.boolean(),
   pollMs: z.int().min(500).max(30000),
@@ -52,6 +54,7 @@ export const transfer = z.object({
   sources: z.array(source).min(1),
   destination: location,
   overwrite: z.boolean().optional(),
+  transfers: settings.shape.transfers.optional(),
 });
 export type Place = z.infer<typeof location>;
 export type Source = z.infer<typeof source>;

@@ -12,9 +12,10 @@ browser remembers pane locations and selections between visits.
 ## Copy, move, and delete
 
 Choose a destination and start a copy or move to review a preflight summary
-before confirming. The **Overwrite existing files** switch starts at the
-configured default each time. Changing it reruns preflight and applies only
-to the transfer you confirm.
+before confirming. The **Overwrite existing files** switch and **Files at once**
+slider start at their configured defaults each time. Changes apply only to the
+transfer you confirm. The switch reruns preflight; the slider changes how many
+files can transfer at once within each job, not how many jobs can run at once.
 
 Preflight reports file and byte totals and matching files. Expand the conflict
 count to see every affected path: with overwrite on, differing files are

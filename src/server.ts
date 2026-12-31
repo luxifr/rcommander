@@ -63,7 +63,8 @@ app.post("/api/mkdir", async (req, res) => {
 app.post("/api/transfer", async (req, res) => {
   const request = transfer.parse(req.body);
   await verify(request.destination, ...request.sources);
-  res.status(202).json(enqueue(plan(request), { overwrite: request.overwrite }));
+  const { overwrite, transfers } = request;
+  res.status(202).json(enqueue(plan(request), { overwrite, transfers }));
 });
 app.post("/api/preflight", async (req, res) => {
   const request = transfer.parse(req.body);

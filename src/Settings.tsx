@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { Input, InputClear, InputGroup } from "@ui-sdk/react/input";
-import { envName, keys, settings, type Config, type Key, type Settings } from "./model";
+import { envName, keys, settings, transfersRange, type Config, type Key, type Settings } from "./model";
 import { EvaSegments, EvaSelect, EvaSlider, EvaSwitch, type Option, type Range } from "./controls";
 import { TipButton, TipProvider } from "./Tip";
 
@@ -34,7 +34,7 @@ const fields: Record<Key, Field> = {
   parallelJobs: { group: "Transfers", label: "Parallel transfers", hint: "Operations running side by side. Others wait in the queue.",
     range: { min: 1, max: 16 } },
   transfers: { group: "Transfers", label: "Files per transfer", hint: "Files copied at once within each transfer.",
-    range: { min: 1, max: 64 } },
+    range: transfersRange },
   retries: { group: "Transfers", label: "Low-level retries", hint: "Attempts rclone makes for each failing request.",
     range: { min: 1, max: 10 } },
   overwrite: { group: "Transfers", label: "Overwrite files", hint: "Replace existing files. When off, they are kept and reported as failed." },

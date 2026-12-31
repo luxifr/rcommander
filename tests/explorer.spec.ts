@@ -237,6 +237,12 @@ test("mobile acts only on what is ticked in the visible pane and targets the oth
   await enabled([]);
   await page.getByText("A · Workspace:").click();
   await action("Move").click();
+  const dialog = page.getByRole("dialog");
+  const slider = dialog.getByRole("slider", { name: "Files at once" });
+  await expect(slider).toHaveValue(String(defaults.transfers));
+  const overwriteBox = await dialog.getByRole("switch", { name: "Overwrite existing files" }).boundingBox();
+  expect((await slider.boundingBox())!.x).toBeGreaterThan(overwriteBox!.x + overwriteBox!.width);
+  expect(await dialog.locator(".body").evaluate(el => el.scrollWidth <= el.clientWidth)).toBe(true);
   const request = page.waitForRequest("**/api/transfer");
   await page.getByText("Confirm Move").click();
   const body = (await request).postDataJSON();
@@ -835,14 +841,18 @@ test("retry all offers a checklist and acknowledge all clears the flags", async 
   await expect(page.getByRole("button", { name: /^Acknowledge all/ })).toHaveCount(0);
 });
 
-for (const initial of [false, true]) test(`the transfer dialog toggles overwrite from ${initial} for this transfer only`, async ({ page }) => {
+for (const initial of [false, true]) test(`the transfer dialog overrides concurrency and overwrite (default ${initial}) for this transfer only`, async ({ page }) => {
   const action = initial ? "move" : "copy";
   const shortcut = initial ? "F6" : "F5";
   const confirm = initial ? "Confirm Move" : "Confirm Copy";
   let effective = !initial;
+  const defaultTransfers = initial ? 12 : 3;
+  let effectiveTransfers = defaults.transfers;
   await page.route("**/api/config", route => {
     expect(route.request().method()).toBe("GET");
-    return route.fulfill({ json: { values: { ...defaults, overwrite: effective }, file: defaults, environment: {} } });
+    return route.fulfill({ json: {
+      values: { ...defaults, overwrite: effective, transfers: effectiveTransfers }, file: defaults, environment: {},
+    } });
   });
   const held = Promise.withResolvers<void>();
   const firstHandled = Promise.withResolvers<void>();
@@ -867,9 +877,11 @@ for (const initial of [false, true]) test(`the transfer dialog toggles overwrite
   await page.goto("/");
   await expect(page.getByLabel("Mark one.txt")).toBeVisible();
   effective = initial; // A shared setting may have changed since the app loaded.
+  effectiveTransfers = defaultTransfers;
   await page.keyboard.press(shortcut);
   const dialog = page.getByRole("dialog");
   const toggle = dialog.getByRole("switch", { name: "Overwrite existing files" });
+  const slider = dialog.getByRole("slider", { name: "Files at once" });
   const checking = dialog.getByRole("progressbar", { name: "Checking both sides" });
   const list = dialog.getByRole("list", { name: "Conflicting paths", includeHidden: true });
   const warning = (overwrite: boolean) => overwrite ? "Existing files may be overwritten." : "Existing files are protected against changes.";
@@ -880,6 +892,10 @@ for (const initial of [false, true]) test(`the transfer dialog toggles overwrite
   await expect(list).toHaveCount(0);
   await expect(dialog.getByRole("button", { name: confirm })).toBeEnabled();
   await expect.poll(() => requests.length).toBe(1);
+  await expect(slider).toHaveValue(String(defaultTransfers));
+  await slider.press(initial ? "ArrowLeft" : "ArrowRight");
+  const chosenTransfers = defaultTransfers + (initial ? -1 : 1);
+  await expect(slider).toHaveValue(String(chosenTransfers));
   await toggle.click();
   await expect(toggle).toHaveAttribute("aria-checked", String(!initial));
   await expect(dialog).toContainText(warning(!initial));
@@ -896,17 +912,23 @@ for (const initial of [false, true]) test(`the transfer dialog toggles overwrite
   const request = page.waitForRequest("**/api/transfer");
   await dialog.getByRole("button", { name: confirm }).click();
   const submitted = (await request).postDataJSON();
-  expect(submitted).toMatchObject({ action, destination: { remote: "Archive", path: "" }, overwrite: !initial });
-  expect(requests).toEqual([{ ...submitted, overwrite: initial }, submitted]);
+  expect(submitted).toMatchObject({
+    action, destination: { remote: "Archive", path: "" }, overwrite: !initial, transfers: chosenTransfers,
+  });
+  const { action: sentAction, sources, destination } = submitted;
+  const preflight = { action: sentAction, sources, destination };
+  expect(requests).toEqual([{ ...preflight, overwrite: initial }, { ...preflight, overwrite: !initial }]);
   await expect(dialog).toHaveCount(0);
   await page.keyboard.press(shortcut);
   await expect(toggle).toHaveAttribute("aria-checked", String(initial));
+  await expect(slider).toHaveValue(String(defaultTransfers));
   await expect(dialog).toContainText(`1,200 files to ${action}`);
   await expect(list).toHaveCount(0);
   await page.keyboard.press("Escape");
   await page.keyboard.press("F8");
   await expect(dialog.getByRole("button", { name: "Confirm Delete" })).toBeVisible();
   await expect(toggle).toHaveCount(0);
+  await expect(slider).toHaveCount(0);
 });
 
 test("a failed transfer preflight does not claim there are no replacements or block confirmation", async ({ page }) => {

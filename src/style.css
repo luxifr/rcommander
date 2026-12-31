@@ -246,7 +246,9 @@ h3 { color: var(--hot); font-size: 1.15em; }
 .actions { flex-wrap: wrap; gap: 10px; justify-content: flex-end; margin-top: 16px; }
 .history-tools { display: flex; align-items: center; justify-content: flex-end; flex-wrap: wrap; gap: 8px; }
 .history-tools .eu-toggle { margin-right: auto; min-height: 36px; }
+.transfer-options { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); align-items: center; gap: 14px; }
 .transfer-overwrite { display: flex; align-items: center; gap: 10px; min-height: 36px; }
+.transfer-concurrency .slider .eu-ctrl-val { min-width: 2ch; }
 .preflight { display: grid; gap: 6px; border: 1px solid var(--line); background: var(--soft); padding: 10px 12px; margin: 12px 0; overflow-wrap: anywhere; }
 .conflict-paths { margin: 6px 0 0; padding-inline-start: 24px; max-height: 25dvh; overflow: auto; white-space: pre-wrap; }
 .retry-line { display: flex; align-items: center; justify-content: flex-start; gap: 10px; min-height: 36px; padding: 8px 0; border-bottom: 1px solid var(--dim); }
@@ -304,7 +306,7 @@ dd { margin: 0; }
 .console :is(.eu-seg-item, .eu-select-item, .eu-toggle) { font-size: .95em; }
 .setting .eu-select-trigger { font-size: 1em; }
 .settings [data-disabled], .settings :disabled { cursor: not-allowed; }
-.settings :is(.eu-slider, .eu-seg)[data-disabled] { opacity: .5; }
+.settings :is(.eu-slider, .eu-seg)[data-disabled], .transfer-options .eu-slider[data-disabled] { opacity: .5; }
 .body a { display: inline-flex; align-items: center; gap: 6px; color: var(--hot); }
 @media (hover: hover) and (pointer: fine) {
   button:not(:disabled, [aria-checked=true], [data-pressed]):hover, .file:not(.cursor):hover { background: color-mix(in srgb, currentColor 10%, transparent); }

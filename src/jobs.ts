@@ -134,10 +134,12 @@ export function stop(ids: Set<string>) {
   drain();
 }
 
-export function enqueue(requests: Request[], { retried = [], overwrite = config.values.overwrite }: {
-  retried?: Job[]; overwrite?: boolean;
+export function enqueue(requests: Request[], {
+  retried = [], overwrite = config.values.overwrite, transfers = config.values.transfers,
+}: {
+  retried?: Job[]; overwrite?: boolean; transfers?: number;
 } = {}) {
-  const { transfers, retries } = config.values;
+  const { retries } = config.values;
   const added: Job[] = requests.map(request => ({
     ...request, id: randomUUID(), created: Date.now(), state: "queued", errors: [],
     options: { transfers, retries, overwrite },
