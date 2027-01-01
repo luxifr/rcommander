@@ -84,6 +84,12 @@ To retry a failed main-branch release, use **Run workflow** from `main` and
 enter its tag. Manual runs accept only the latest stable tag reachable from
 `main`, so older tags cannot move the Docker Hub aliases backwards.
 
+After the release is published, a separate job runs
+`scripts/update-dockerhub-page.mjs` to copy the tagged README to Docker Hub,
+with relative links and images pointed at that tag on GitHub. If only this job
+fails, use **Re-run failed jobs**; the release is already public and is not
+affected.
+
 For a manual draft, ask Copilot to use the `release-notes` skill in
 `.github/skills/release-notes/` for a release tag. The skill uses Copilot's
 active model and returns notes in chat without editing files or publishing a

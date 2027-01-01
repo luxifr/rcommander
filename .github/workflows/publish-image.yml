@@ -19,6 +19,9 @@ jobs:
   publish:
     runs-on: ubuntu-latest
     timeout-minutes: 45
+    outputs:
+      tag: ${{ steps.version.outputs.tag }}
+      on_main: ${{ steps.main.outputs.on_main }}
     steps:
       - uses: actions/checkout@v7
         with:
@@ -251,3 +254,28 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           TAG: ${{ steps.version.outputs.tag }}
         run: gh release edit "$TAG" --draft=false
+
+  # A separate job, so a failed page update can be re-run without republishing.
+  dockerhub-page:
+    needs: publish
+    if: needs.publish.outputs.on_main == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 26
+
+      - name: Update Docker Hub page
+        env:
+          DOCKERHUB_IMAGE: ${{ vars.DOCKERHUB_IMAGE }}
+          DOCKERHUB_USERNAME: ${{ secrets.DOCKERHUB_USERNAME }}
+          DOCKERHUB_TOKEN: ${{ secrets.DOCKERHUB_TOKEN }}
+          TAG: ${{ needs.publish.outputs.tag }}
+        run: node scripts/update-dockerhub-page.mjs "$TAG"

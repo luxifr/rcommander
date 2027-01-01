@@ -18,6 +18,10 @@ documentation-based release notes, a compressed Docker image, a source archive,
 and a CycloneDX SBOM. The GitHub Release is drafted before the Docker Hub push
 and published only after the push succeeds.
 
+After a main release, the Docker Hub page is replaced with the tagged
+`README.md`, headed by a link to the GitHub repository. Edits made to the
+overview on Docker Hub are overwritten.
+
 The workflow can be manually dispatched from `main` to retry the latest stable
 tag. It rejects older tags to avoid rebuilding an old release or moving the
 Docker Hub aliases backwards.
@@ -27,7 +31,8 @@ To configure publishing:
 1. Create the `rcommander` repository in your Docker Hub namespace.
 2. In the GitHub repository's **Settings → Secrets and variables → Actions**,
    add the `DOCKERHUB_USERNAME` and `DOCKERHUB_TOKEN` secrets. Use a Docker Hub
-   access token, not your account password.
+   access token with **Read, Write, Delete** access, not your account password;
+   updating the Docker Hub page needs more than Read & Write.
 3. Add the `DOCKERHUB_IMAGE` repository variable with the value
    `<namespace>/rcommander` (for example, `your-user/rcommander`).
 4. Push a stable version tag, for example `git tag v1.2.3 && git push origin
