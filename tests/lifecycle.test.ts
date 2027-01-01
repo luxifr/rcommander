@@ -122,6 +122,22 @@ test("losing contact with rclone neither fails a live transfer nor starts the ne
   assert.equal((await until(second, finished)).state, "done");
 });
 
+test("a file that has not read any data yet does not blank the overall progress", async t => {
+  const { api, root, until } = await setup(t, { faults: true });
+  mkdirSync(join(root, "from/set"));
+  writeFileSync(join(root, "from/set/a-small"), "x");
+  writeFileSync(join(root, "from/set/b-big"), Buffer.alloc(size));
+  writeFileSync(join(root, "unstarted"), "");
+  const [id] = await api("transfer", { action: "copy", destination: { remote: "to", path: "" },
+    sources: [{ remote: "from", path: "set", dir: true }] });
+  const { stats } = await until(id, job => job.stats?.files?.[0].state === "done" && job.stats.transferring?.length);
+  assert.equal(stats?.bytes, 1);
+  assert.equal(stats?.totalBytes, size + 1);
+  assert.deepEqual(stats?.files?.map(file => file.bytes), [1, 0]);
+  await api(`jobs/${id}/stop`, {});
+  await until(id, finished);
+});
+
 test("a transfer whose start reply is lost is stopped before it is reported failed", async t => {
   const { api, root, until } = await setup(t, { faults: true });
   const copy = copier(root, api);

@@ -11,7 +11,8 @@ import { type Job } from "../src/model.ts";
 
 // Stands in for rclone on PATH and forwards to the real one. While the file
 // "fault" exists, connections for the endpoint it names are dropped, after
-// rclone has handled them.
+// rclone has handled them. While "unstarted" exists, active files are reported
+// without "bytes", as rclone does before it reads their first data.
 const proxy = (rclone: string, root: string) => `#!${process.execPath}
 const http = require("node:http"), fs = require("node:fs"), { spawn } = require("node:child_process");
 const args = process.argv.slice(2), i = args.indexOf("--rc-addr") + 1;
@@ -28,6 +29,16 @@ const timer = setInterval(() => {
         fs.appendFileSync(log, req.url + "\\n");
         up.resume();
         return req.socket.destroy();
+      }
+      if (fs.existsSync(${JSON.stringify(join(root, "unstarted"))}) && req.url === "/core/stats") {
+        const chunks = [];
+        up.on("data", chunk => chunks.push(chunk));
+        return up.on("end", () => {
+          const stats = JSON.parse(Buffer.concat(chunks));
+          for (const file of stats.transferring ?? []) delete file.bytes;
+          res.writeHead(up.statusCode, { "content-type": "application/json" });
+          res.end(JSON.stringify(stats));
+        });
       }
       res.writeHead(up.statusCode, up.headers);
       up.pipe(res);

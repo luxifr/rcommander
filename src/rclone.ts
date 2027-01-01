@@ -243,7 +243,8 @@ export async function execute(job: Job, signal: AbortSignal) {
         job, "core/stats", { group: job.id, short: finished },
       );
       if (stats.transferring?.length) {
-        stats.transferring = stats.transferring.map(({ name, size, bytes }) => ({
+        // rclone leaves "bytes" out until it has read from a file, which would poison the byte total.
+        stats.transferring = stats.transferring.map(({ name, size, bytes = 0 }) => ({
           name: source.dir ? name : basename(source), size, bytes,
         }));
       }
