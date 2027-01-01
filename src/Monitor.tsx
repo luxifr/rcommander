@@ -26,11 +26,9 @@ function filePercent(file: TransferFile) {
 
 function FileProgress({ files }: { files: TransferFile[] }) {
   const [controller] = useState(() => createTooltipController<string>());
-  // Bound the total space taken by separators and tiny files, not just each one.
-  const spacing = `min(3px, ${1 / files.length}%)`;
-  return <div className="file-progress" style={{ gap: spacing }} onClick={e => e.stopPropagation()}>
+  return <div className="file-progress" onClick={e => e.stopPropagation()}>
     {files.map(file => <TooltipTrigger key={file.name} controller={controller} payload={file.name}
-      style={{ flexGrow: Math.max(1, file.size), minWidth: spacing }}
+      style={{ flexGrow: Math.max(1, file.size) }}
       aria-label={file.name}>
       <EvaProgress aria-label={file.name} value={filePercent(file)}
         tone={file.state === "failed" ? "red" : file.state === "done" ? "mint" : "amber"} />

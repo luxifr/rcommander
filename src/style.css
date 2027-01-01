@@ -197,12 +197,14 @@ main { flex: 1; min-height: 0; display: grid; grid-template-columns: repeat(2, m
 .position .current { background: var(--hot); opacity: 1; }
 .job { padding: 8px 12px; display: grid; grid-template-columns: minmax(0, 1fr); gap: 6px; }
 .file-progress { display: flex; }
-.file-progress button { flex-basis: 0; padding: 4px 0; margin-block: -4px; cursor: help; container-type: inline-size; overflow: clip; }
+.file-progress button { flex-basis: 0; min-width: 0; padding: 4px 0; margin-block: -4px; cursor: help; container-type: inline-size; overflow: clip; }
 .file-progress .eu-progress { min-width: 1px; }
-.file-progress .eu-prog-track { background-color: var(--soft); }
-@container (width < 6px) {
-  .file-progress .eu-prog-track { border: 0; }
+/* Widths follow file sizes alone: separators are masked out, and only where a segment can spare them. */
+@container (width >= 4px) {
+  .file-progress button:not(:last-of-type) .eu-progress { mask-image: linear-gradient(90deg, #000 calc(100% - 1px), #0000 0); }
 }
+/* One flat track for every segment and theme. Borders and hatching would restart at each file. */
+.eu-shell .file-progress .eu-progress .eu-prog-track { border: 0; background: color-mix(in srgb, var(--hot) 22%, var(--eu-bg)); }
 .file-progress button:is(:hover, :focus-visible) .eu-prog-track { outline: 1px solid var(--eu-ink); outline-offset: -1px; }
 .job-head { display: flex; align-items: center; gap: 12px; min-width: 0; }
 .job-head .eu-btn { flex: none; }

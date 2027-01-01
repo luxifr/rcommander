@@ -621,6 +621,23 @@ test("a large manifest stays proportional between waves of active files", async 
   expect(await row.evaluate(el => el.querySelector("button")!.clientWidth / el.clientWidth)).toBeGreaterThan(.98);
 });
 
+test("file bars form one strip whose widths follow file sizes alone", async ({ page }) => {
+  const sizes = [600, 1, 300, 1, 1, 100];
+  const files = sizes.map((size, i) => ({ name: `file-${i}`, size, bytes: 0, state: "pending" }));
+  const job = { id: "strip", state: "running", action: "copy", created: Date.now(), errors: [],
+    source: { remote: "Workspace", path: "folder", dir: true },
+    stats: { bytes: 0, totalBytes: 1003, transfers: 0, totalTransfers: 6, speed: 0, eta: null, files } };
+  await mockJobs(page, () => [job]);
+  await page.goto("/");
+  const segments = page.locator(".monitor .file-progress button");
+  await expect(segments).toHaveCount(sizes.length);
+  const boxes = await segments.evaluateAll(els => els.map(el => el.getBoundingClientRect().toJSON()));
+  boxes.slice(1).forEach((box, i) => expect(box.left).toBeCloseTo(boxes[i].right, 1));
+  const total = boxes.reduce((sum, box) => sum + box.width, 0);
+  boxes.forEach((box, i) => expect(box.width / total).toBeCloseTo(sizes[i] / 1003, 3));
+  for (const track of await segments.locator(".eu-prog-track").all()) await expect(track).toHaveCSS("border-top-width", "0px");
+});
+
 test("transfer ETA includes each relevant unit and omits unknown estimates", async ({ page }) => {
   const estimates = [null, 60, 2972, 3600, 3661, 86400, 183845, 59];
   const jobs = estimates.map((eta, i) => ({
