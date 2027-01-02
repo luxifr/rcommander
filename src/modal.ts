@@ -18,7 +18,7 @@ interface Modals {
   "Retry all": Jobs;
   Stop: { job: Job };
   Retry: { job: Job };
-  View: { item: Source };
+  View: { item: Source & { size?: number } };
   Mkdir: { place: Place; item?: undefined };
   Rename: { place: Place; item: Source };
   Copy: Transfer;

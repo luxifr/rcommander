@@ -6,14 +6,12 @@ import { Confirm } from "./Dialog";
 import { overwriteWarning, type DialogProps } from "./modal";
 import { address, basename, join, transfersRange, type Config, type Source, type Transfer } from "./model";
 import { PreflightSummary } from "./PreflightSummary";
+import { Preview } from "./Preview";
 
 export function ViewDialog({ modal: { item }, app }: DialogProps<"View">) {
-  const [text, set] = useState("Loading…");
-  useEffect(() => {
-    api<string>("view", item).then(set).catch(e => set(String(e)));
-  }, [item]);
   return <>
-    <h3>{address(item)}</h3>Text preview · first 64 KiB<pre>{text}</pre>
+    <h3>{address(item)}</h3>
+    <Preview key={address(item)} item={item} />
     <div className="actions">
       <button className="eu-btn" onClick={() => download(item)}>Download</button>
       <button className="eu-btn" onClick={() => app.show({ title: "Rename", place: app.place, item })}>Rename</button>

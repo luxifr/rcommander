@@ -3,10 +3,10 @@ import express, { type ErrorRequestHandler } from "express";
 import { z } from "zod";
 import { bookmarks, changeBookmark, config, saveConfig } from "./config.ts";
 import { checkHost } from "./hosts.ts";
-import { download } from "./download.ts";
+import { download, preview, readText } from "./files.ts";
 import { upload } from "./upload.ts";
 import { acknowledge, clearHistory, Conflict, drain, enqueue, jobs, plan, recover, retry, revision, stop } from "./jobs.ts";
-import { bookmark, brief, filename, isFlagged, location, source, summarize, transfer, type Job, type Place } from "./model.ts";
+import { bookmark, brief, filename, isFlagged, location, source, summarize, textLimit, transfer, type Job, type Place } from "./model.ts";
 import { preflight } from "./preflight.ts";
 import { list, remotes, rc, params, startDaemon } from "./rclone.ts";
 
@@ -57,14 +57,16 @@ app.post("/api/view", async (req, res) => {
   const item = source.parse(req.body);
   await verify(item);
   if (item.dir) throw new Conflict("Choose a file to preview");
-  const { result } = await rc<{ result: string }>("operations/getfile", { ...params(item), count: 65536 });
-  res.json(result);
+  const { limit } = z.object({ limit: z.int().min(1).max(textLimit.most).default(textLimit.first) }).parse(req.body);
+  res.json(await readText(item, limit, res));
 });
-app.get("/api/download", download(async query => {
+async function locate(query: unknown) {
   const place = location.extend({ path: location.shape.path.nonempty() }).parse(query);
   await verify(place);
   return place;
-}));
+}
+app.get("/api/download", download(locate));
+app.get("/api/preview", preview(locate));
 app.put("/api/upload", upload(file => verify(file)));
 app.post("/api/mkdir", async (req, res) => {
   const place = source.parse(req.body);

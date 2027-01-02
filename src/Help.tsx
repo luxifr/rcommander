@@ -12,6 +12,8 @@ function Desktop() {
     <p>Double-click to open. Mark files with the boxes or Ctrl-click, and Shift-click to select a range. Click a column heading to sort.</p>
     <h3>Copy and move</h3>
     <p>Copy and Move send the marked files to the folder in the opposite pane. You can also drag them across to copy, or hold Shift to move.</p>
+    <h3>Preview</h3>
+    <p>Press F3 to preview a file. Images, video, audio and PDF files are shown if your browser supports them.</p>
     <h3>Upload</h3>
     <p>Use the upload button above a pane, or drop files from your computer onto it. Keep the tab open until it finishes.</p>
     <h3>Download</h3>

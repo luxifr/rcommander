@@ -14,10 +14,13 @@ export async function api<T>(path: string, body?: unknown, method = body === und
   return payload;
 }
 
+export const fileUrl = (kind: "download" | "preview", { remote, path }: Place) =>
+  `/api/${kind}?${new URLSearchParams({ remote, path })}`;
+
 // Hands the file to the browser, which saves it and shows its own progress.
-export function download({ remote, path }: Place) {
+export function download(place: Place) {
   const link = document.createElement("a");
-  link.href = `/api/download?${new URLSearchParams({ remote, path })}`;
+  link.href = fileUrl("download", place);
   link.download = "";
   link.click();
 }
