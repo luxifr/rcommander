@@ -1434,3 +1434,22 @@ test("cancelling the waiting files stops a picked folder after the current one",
   release();
   await expect.poll(() => requests).toEqual(["file", "end true"]);
 });
+
+test("comparing the panes marks what the other one lacks", async ({ page }) => {
+  await page.route("**/api/list", route => {
+    const { remote, path } = route.request().postDataJSON();
+    const names = remote === "Archive" ? ["one.txt", "extra.txt"] : ["one.txt", "two.txt"];
+    return route.fulfill({ json: names.map(name => ({
+      remote, path: path ? `${path}/${name}` : name, name, dir: false, size: 10, modified: "2026-01-01T12:00:00Z",
+    })) });
+  });
+  await page.goto("/");
+  const marked = (side: string) => page.getByRole("region", { name: `Pane ${side}` }).getByRole("button", { pressed: true });
+  await expect(page.getByRole("button", { name: "Mark extra.txt" })).toBeVisible();
+  await page.keyboard.press("Shift+F2");
+  await expect(page.getByRole("status")).toContainText("marked 1 in A and 1 in B");
+  await expect(marked("A")).toHaveAccessibleName("Mark two.txt");
+  await expect(marked("B")).toHaveAccessibleName("Mark extra.txt");
+  await page.getByRole("button", { name: "Dismiss" }).click();
+  await expect(page.getByRole("status")).toBeHidden();
+});

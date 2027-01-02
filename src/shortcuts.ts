@@ -9,6 +9,7 @@ interface Commands {
   open: (item: Entry) => void;
   switchPane: () => void;
   swapPanes: () => void;
+  compare: () => void;
 }
 // Keys without a handler are left to the browser.
 type Handlers = Record<string, (() => void) | undefined>;
@@ -61,6 +62,7 @@ function findHandler(e: KeyboardEvent, commands: Commands) {
   const { current, invoke } = commands;
   const pick = (handlers: Handlers) => Object.hasOwn(handlers, e.key) ? handlers[e.key] : undefined;
   if (e.ctrlKey) return pick(withCtrl(commands));
+  if (e.shiftKey && e.key === "F2") return commands.compare;
   if (e.shiftKey && e.key === "F6") return () => invoke("Rename");
   if (Object.hasOwn(keys, e.key)) return () => invoke(keys[e.key as keyof typeof keys]);
   return pick(inPane(commands)) ?? (current.current && pick(onRow(commands, current.current, e.target)));
