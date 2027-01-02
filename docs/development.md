@@ -87,7 +87,9 @@ enter its tag. Manual runs accept only the latest stable tag reachable from
 
 After the release is published, a separate job runs
 `scripts/update-dockerhub-page.mjs` to copy the tagged README to Docker Hub,
-with relative links and images pointed at that tag on GitHub. If only this job
+with relative links and images pointed at that tag on GitHub. It also adds a
+**Release Notes** list above **More information**, linking to every published
+GitHub Release. If only this job
 fails, use **Re-run failed jobs**; the release is already public and is not
 affected.
 
