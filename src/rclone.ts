@@ -4,7 +4,7 @@ import { request } from "node:http";
 import { tmpdir } from "node:os";
 import { join as diskPath } from "node:path";
 import { setTimeout as wait } from "node:timers/promises";
-import { address, basename, join, type Entry, type Job, type Place, type Stats, type TransferFile } from "./model.ts";
+import { address, basename, join, type ActiveFile, type Entry, type Job, type Place, type Stats, type TransferFile } from "./model.ts";
 
 let socketPath: string;
 
@@ -132,48 +132,67 @@ async function reconcile(files: TransferFile[], job: Job, target: Place, signal:
   return files.filter(file => copied.get(file.name) === file.size);
 }
 
-let revision = 0;
-async function updateFiles(files: Map<string, TransferFile>, job: Job, target: Place, stats: Stats, signal: AbortSignal) {
-  const active = new Map(stats.transferring?.map(file => [file.name, file]));
+function countDone(files: Iterable<TransferFile>) {
   let done = 0;
-  for (const file of files.values()) if (file.state === "done") done++;
-  if (stats.transfers > done || stats.errors) {
-    const { transferred } = await rc<{ transferred: CompletedFile[] }>("core/transferred", { group: job.id });
-    for (const { name, size, bytes, error, checked } of transferred ?? []) {
-      if (checked || files.get(name)?.state === "done") continue;
-      files.set(name, { name, size: size < 0 && !error ? bytes : size,
-        bytes: error || size < 0 ? bytes : size, state: error ? "failed" : "done" });
-      if (!error) done++;
-    }
-    // core/transferred retains only the last ~100 records. Reconcile bursts
-    // against the remotes instead of guessing which pending files finished.
-    if (stats.transfers > done && transferred?.length >= 100) {
-      const pending = [...files.values()].filter(f => f.state === "pending" && !active.has(f.name));
-      for (const file of await reconcile(pending, job, target, signal)) {
-        files.set(file.name, { ...file, state: "done", bytes: Math.max(0, file.size) });
-      }
-    }
+  for (const file of files) if (file.state === "done") done++;
+  return done;
+}
+
+function completedFile({ name, size, bytes, error }: CompletedFile): TransferFile {
+  if (error) return { name, size, bytes, state: "failed" };
+  // A file of unknown size turned out to be as large as what was copied.
+  const actual = size < 0 ? bytes : size;
+  return { name, size: actual, bytes: actual, state: "done" };
+}
+
+const waiting = (files: Map<string, TransferFile>, { transferring = [] }: Stats) => {
+  const active = new Set(transferring.map(file => file.name));
+  return [...files.values()].filter(f => f.state === "pending" && !active.has(f.name));
+};
+
+// Moves files that rclone has finished with out of the pending state.
+async function recordCompleted(files: Map<string, TransferFile>, job: Job, target: Place, stats: Stats, signal: AbortSignal) {
+  const transferred = (await rc<{ transferred: CompletedFile[] | null }>("core/transferred", { group: job.id })).transferred ?? [];
+  for (const file of transferred) {
+    if (!file.checked && files.get(file.name)?.state !== "done") files.set(file.name, completedFile(file));
   }
+  // core/transferred retains only the last ~100 records. Reconcile bursts
+  // against the remotes instead of guessing which pending files finished.
+  if (transferred.length < 100 || stats.transfers <= countDone(files.values())) return;
+  for (const file of await reconcile(waiting(files, stats), job, target, signal)) {
+    files.set(file.name, { ...file, state: "done", bytes: Math.max(0, file.size) });
+  }
+}
+
+const unchanged = (a: TransferFile, b: TransferFile) =>
+  a.state === b.state && a.bytes === b.bytes && a.size === b.size;
+
+let revision = 0;
+// Files that did not change since the last poll keep their revision.
+function listFiles(files: Map<string, TransferFile>, active: Map<string, ActiveFile>, previous: TransferFile[] = []) {
+  revision++;
+  // Map order is stable, so an index refers to the same file on every poll.
+  return Array.from(files.values(), (file, i) => {
+    const current = active.get(file.name);
+    const next: TransferFile = current ? { ...current, state: "active" } : file;
+    const last = previous[i];
+    return last && unchanged(last, next) ? last : { ...next, revision };
+  });
+}
+
+async function updateFiles(files: Map<string, TransferFile>, job: Job, target: Place, stats: Stats, signal: AbortSignal) {
+  if (stats.transfers > countDone(files.values()) || stats.errors) await recordCompleted(files, job, target, stats, signal);
+  const active = new Map(stats.transferring?.map(file => [file.name, file]));
   for (const file of active.values()) {
     if (!files.has(file.name)) files.set(file.name, { ...file, state: "pending", bytes: 0 });
   }
-  // Map order is stable, so an index refers to the same file on every poll.
-  const previous = job.stats?.files;
-  revision++;
-  stats.files = Array.from(files.values(), (file, i) => {
-    const current = active.get(file.name);
-    const next: TransferFile = current ? { ...current, state: "active" } : file;
-    const last = previous?.[i];
-    return last && last.state === next.state && last.bytes === next.bytes && last.size === next.size
-      ? last : { ...next, revision };
-  });
-  if (stats.files.length) {
-    // rclone's totals can still be growing while it walks the source.
-    stats.totalTransfers = files.size;
-    stats.transfers = stats.files.filter(f => f.state === "done").length;
-    stats.totalBytes = stats.files.some(f => f.size < 0) ? -1 : stats.files.reduce((n, f) => n + f.size, 0);
-    stats.bytes = stats.files.reduce((n, f) => n + f.bytes, 0);
-  }
+  stats.files = listFiles(files, active, job.stats?.files);
+  if (!stats.files.length) return;
+  // rclone's totals can still be growing while it walks the source.
+  stats.totalTransfers = files.size;
+  stats.transfers = countDone(stats.files);
+  stats.totalBytes = stats.files.some(f => f.size < 0) ? -1 : stats.files.reduce((n, f) => n + f.size, 0);
+  stats.bytes = stats.files.reduce((n, f) => n + f.bytes, 0);
 }
 
 // Losing contact says nothing about the operation itself, so keep asking.
@@ -192,98 +211,127 @@ async function insist<T>(job: Job, endpoint: string, body: object): Promise<T> {
   }
 }
 
-export async function execute(job: Job, signal: AbortSignal) {
-  const { action, source, target, options } = job;
+// The rclone call that carries out a job.
+function command({ action, source, target, options }: Job): { method: string; body: object } {
+  if (!target) return { method: source.dir ? "operations/purge" : "operations/deletefile", body: params(source) };
   const op = action === "copy" ? "copy" : "move";
-  let method: string;
-  let body: object;
-  if (!target) {
-    method = source.dir ? "operations/purge" : "operations/deletefile";
-    body = params(source);
-  } else if (source.dir) {
-    method = `sync/${op}`;
-    body = {
+  if (source.dir) return {
+    method: `sync/${op}`,
+    body: {
       srcFs: address(source), dstFs: address(target), error: true, differ: !options.overwrite,
       createEmptySrcDirs: true, deleteEmptySrcDirs: op === "move",
-    };
-  } else {
-    method = `operations/${op}file`;
-    body = {
+    },
+  };
+  return {
+    method: `operations/${op}file`,
+    body: {
       srcFs: `${source.remote}:`, srcRemote: source.path,
       dstFs: `${target.remote}:`, dstRemote: target.path,
-    };
+    },
+  };
+}
+
+interface Run {
+  finished: boolean;
+  // Only folder transfers track files, and only as long as that works.
+  files?: Map<string, TransferFile>;
+  progressError?: string;
+}
+
+function reportProgress(run: Run, problem: string) {
+  run.progressError = problem;
+  console.error(problem);
+}
+
+async function prepare({ action, source, target, options }: Job, signal: AbortSignal): Promise<Run> {
+  const run: Run = { finished: false };
+  if (!target || !source.dir || action === "rename") return run;
+  try {
+    run.files = await planFiles(source, target, options.overwrite, signal);
+  } catch (err) {
+    signal.throwIfAborted();
+    reportProgress(run, `File inventory unavailable: ${err}`);
   }
-  let files: Map<string, TransferFile> | undefined;
-  let progressError: string | undefined;
-  if (target && source.dir && action !== "rename") {
+  return run;
+}
+
+async function readStats(job: Job, short: boolean): Promise<Stats> {
+  const { checking, ...stats } = await insist<Stats & { checking?: string[] }>(
+    job, "core/stats", { group: job.id, short },
+  );
+  if (stats.transferring?.length) {
+    // rclone leaves "bytes" out until it has read from a file, which would poison the byte total.
+    stats.transferring = stats.transferring.map(({ name, size, bytes = 0 }) => ({
+      name: job.source.dir ? name : basename(job.source), size, bytes,
+    }));
+  }
+  return stats;
+}
+
+async function trackFiles(run: Run, job: Job, stats: Stats, signal: AbortSignal) {
+  if (run.files && job.target) {
     try {
-      files = await planFiles(source, target, options.overwrite, signal);
+      await updateFiles(run.files, job, job.target, stats, signal);
     } catch (err) {
-      signal.throwIfAborted();
-      progressError = `File inventory unavailable: ${err}`;
-      console.error(progressError);
+      // Keep monitoring the running RC job even if a progress-only read fails.
+      if (!signal.aborted) reportProgress(run, `File progress unavailable: ${err}`);
+      run.files = undefined;
     }
   }
+  if (run.progressError) stats.progressError = run.progressError;
+}
+
+// Updates the job's stats until rclone is done with it.
+async function follow(run: Run, job: Job, jobid: number, signal: AbortSignal) {
+  let stopSent = false;
+  for (let poll = 0; ; poll++) {
+    if (signal.aborted && !stopSent) {
+      await insist(job, "job/stop", { jobid });
+      stopSent = true;
+    }
+    const status = await insist<Status>(job, "job/status", { jobid });
+    run.finished = status.finished;
+    const stats = await readStats(job, run.finished);
+    if (!run.finished) await trackFiles(run, job, stats, signal);
+    job.stats = stats;
+    if (run.finished) return { status, stats };
+    await wait(poll === 0 ? 50 : 500);
+  }
+}
+
+async function fileErrors(job: Job, signal: AbortSignal) {
+  const { transferred } = await insist<{ transferred: { name: string; error: string }[] | null }>(
+    job, "core/transferred", { group: job.id },
+  );
+  // Stopping a job cancels its files, which is not worth reporting.
+  const expected = (error: string) => signal.aborted && error.includes("context canceled");
+  return (transferred ?? []).filter(({ error }) => error && !expected(error));
+}
+
+async function collectErrors(job: Job, { output }: Status, signal: AbortSignal) {
+  for (const { name, error } of await fileErrors(job, signal)) job.errors.push(`${name}: ${error}`);
+  if (!signal.aborted) for (const name of output?.error ?? []) job.errors.push(`Failed: ${name}`);
+  for (const name of output?.differ ?? []) job.errors.push(`Existing file differs: ${name}`);
+}
+
+export async function execute(job: Job, signal: AbortSignal) {
+  const { method, body } = command(job);
+  const { overwrite, transfers, retries } = job.options;
+  const run = await prepare(job, signal);
   signal.throwIfAborted();
-  let finished = false;
   try {
     const { jobid } = await rc<{ jobid: number }>(method, {
       ...body, _async: true, _group: job.id,
-      _config: { Transfers: options.transfers, Immutable: !options.overwrite, LowLevelRetries: options.retries },
+      _config: { Transfers: transfers, Immutable: !overwrite, LowLevelRetries: retries },
     });
-    let stopSent = false;
-    for (let poll = 0; ; poll++) {
-      if (signal.aborted && !stopSent) {
-        await insist(job, "job/stop", { jobid });
-        stopSent = true;
-      }
-      const status = await insist<Status>(job, "job/status", { jobid });
-      finished = status.finished;
-      const { checking, ...stats } = await insist<Stats & { checking?: string[] }>(
-        job, "core/stats", { group: job.id, short: finished },
-      );
-      if (stats.transferring?.length) {
-        // rclone leaves "bytes" out until it has read from a file, which would poison the byte total.
-        stats.transferring = stats.transferring.map(({ name, size, bytes = 0 }) => ({
-          name: source.dir ? name : basename(source), size, bytes,
-        }));
-      }
-      if (files && target && !finished) {
-        try {
-          await updateFiles(files, job, target, stats, signal);
-        } catch (err) {
-          // Keep monitoring the running RC job even if a progress-only read fails.
-          if (!signal.aborted) {
-            progressError = `File progress unavailable: ${err}`;
-            console.error(progressError);
-          }
-          files = undefined;
-        }
-      }
-      if (progressError && !finished) stats.progressError = progressError;
-      job.stats = stats;
-      if (finished) {
-        if (!status.success || stats.errors) {
-          const { transferred } = await insist<{ transferred: { name: string; error: string }[] }>(
-            job, "core/transferred", { group: job.id },
-          );
-          for (const file of transferred ?? []) {
-            if (file.error && !(signal.aborted && file.error.includes("context canceled"))) {
-              job.errors.push(`${file.name}: ${file.error}`);
-            }
-          }
-          if (!signal.aborted) for (const name of status.output?.error ?? []) job.errors.push(`Failed: ${name}`);
-          for (const name of status.output?.differ ?? []) job.errors.push(`Existing file differs: ${name}`);
-          throw new Error(status.error || `${stats.errors} rclone errors`);
-        }
-        return;
-      }
-      await wait(poll === 0 ? 50 : 500);
-    }
+    const { status, stats } = await follow(run, job, jobid, signal);
+    if (status.success && !stats.errors) return;
+    await collectErrors(job, status, signal);
+    throw new Error(status.error || `${stats.errors} rclone errors`);
   } catch (err) {
     // The start request may have reached rclone even if its reply did not.
     // Never free its slot, or the paths it uses, while it could still be running.
-    if (!finished) await insist(job, "job/stopgroup", { group: job.id });
+    if (!run.finished) await insist(job, "job/stopgroup", { group: job.id });
     throw err;
   }
 }

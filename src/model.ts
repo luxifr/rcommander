@@ -101,9 +101,10 @@ export interface JobStatus {
 }
 export const isActive = (job: Job) => job.state === "queued" || job.state === "running";
 export const isFlagged = (job: Job) => job.state === "failed" && !job.acknowledged;
+export const isRetryable = (job: Job) => job.state === "failed" || job.state === "stopped";
 export function retryable(jobs: Job[]) {
   const retried = new Set(jobs.map(job => job.retryOf));
-  return jobs.filter(job => (job.state === "failed" || job.state === "stopped") && !retried.has(job.id));
+  return jobs.filter(job => isRetryable(job) && !retried.has(job.id));
 }
 export const brief = ({ stats, ...job }: Job): Job => {
   if (stats) {
@@ -113,24 +114,29 @@ export const brief = ({ stats, ...job }: Job): Job => {
   return { ...job, stats, errors: job.errors.slice(0, 1) };
 };
 
+const changedFiles = (files: TransferFile[], since = 0) => ({
+  revision: files.reduce((max, f) => Math.max(max, f.revision ?? 0), 0),
+  changed: files.filter(f => (f.revision ?? Infinity) > since),
+});
+
+function lastFinished(jobs: Job[]) {
+  let last: Job | undefined;
+  for (const job of jobs) if (job.finished && job.finished > (last?.finished ?? 0)) last = job;
+  return last;
+}
+
 // What the monitor needs on every poll: the running jobs, oldest first, and
 // their files. Those are limited to the ones changed since the revision the
 // client already holds for each job.
 export function summarize(newestFirst: Job[], known: Record<string, number> = {}): JobStatus {
-  const failures = newestFirst.filter(isFlagged);
   const running = newestFirst.filter(j => j.state === "running").reverse();
   const files: JobStatus["files"] = {};
-  for (const { id, stats } of running) if (stats?.files) files[id] = {
-    revision: stats.files.reduce((max, f) => Math.max(max, f.revision ?? 0), 0),
-    changed: stats.files.filter(f => (f.revision ?? Infinity) > (known[id] ?? 0)),
-  };
-  let completed: Job | undefined;
-  for (const job of newestFirst) if (job.finished && job.finished > (completed?.finished ?? 0)) completed = job;
+  for (const { id, stats } of running) if (stats?.files) files[id] = changedFiles(stats.files, known[id]);
   return {
     total: newestFirst.length,
     queued: newestFirst.filter(j => j.state === "queued").length,
-    failed: failures.length,
-    completed: completed?.id,
+    failed: newestFirst.filter(isFlagged).length,
+    completed: lastFinished(newestFirst)?.id,
     running: running.map(brief),
     files,
   };

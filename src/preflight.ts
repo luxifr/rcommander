@@ -1,5 +1,5 @@
 import { config } from "./config.ts";
-import { address, basename, type Place, type Preflight, type Transfer } from "./model.ts";
+import { address, basename, join, type Place, type Preflight, type Transfer } from "./model.ts";
 import { rc, RcError } from "./rclone.ts";
 
 // One folder to compare, or some files directly inside one.
@@ -14,8 +14,7 @@ function units({ sources, destination }: Transfer): Unit[] {
   for (const source of sources) {
     const name = basename(source);
     if (source.dir) {
-      const path = destination.path ? `${destination.path}/${name}` : name;
-      folders.push({ from: source, to: { ...destination, path }, prefix: `${name}/` });
+      folders.push({ from: source, to: { ...destination, path: join(destination.path, name) }, prefix: `${name}/` });
       continue;
     }
     const from = parent(source);
@@ -77,35 +76,47 @@ async function compare(unit: Unit, overwrite: boolean, signal: AbortSignal) {
   return { same: new Set(names), differing: new Set(differ) };
 }
 
+type Comparison = Awaited<ReturnType<typeof compare>>;
+
+// What the transfer finds in the place of a file.
+function classify(unit: Unit, name: string, target: Item | undefined, overwrite: boolean, comparison?: Comparison) {
+  if (!target) return "new";
+  if (target.IsDir) throw new Error(`A destination folder already exists at ${address(unit.to)}/${name}`);
+  if (comparison?.same.has(name)) return "same";
+  if (overwrite && !comparison?.differing.has(name)) {
+    throw new Error(`Could not compare: ${address(unit.from)}/${name}`);
+  }
+  return "conflict";
+}
+
+function countFile(result: Preflight, size: number) {
+  result.files++;
+  if (size < 0) result.unknownSizes++;
+  else result.bytes += size;
+}
+
+async function checkUnit(unit: Unit, result: Preflight, signal: AbortSignal) {
+  const { overwrite } = result;
+  const [files, there] = await Promise.all([contents(unit.from, unit, false, signal), existing(unit, signal)]);
+  const missing = (unit.names ?? []).filter(name => !files.has(name));
+  for (const name of missing) result.missing.push(address({ ...unit.from, path: join(unit.from.path, name) }));
+  const collides = [...files.keys()].some(name => there.has(name));
+  const comparison = collides ? await compare(unit, overwrite, signal) : undefined;
+  for (const [name, { Size: size }] of files) {
+    const found = classify(unit, name, there.get(name), overwrite, comparison);
+    if (found === "same") result.same++;
+    if (found === "conflict") result.conflictPaths.push(unit.prefix + name);
+    if (found === "new" || found === "conflict" && overwrite) countFile(result, size);
+  }
+}
+
 export async function preflight(request: Transfer, signal: AbortSignal): Promise<Preflight> {
   const overwrite = request.overwrite ?? config.values.overwrite;
   const result: Preflight = {
     files: 0, bytes: 0, unknownSizes: 0, same: 0, conflicts: 0, examples: [], conflictPaths: [], missing: [], overwrite,
   };
-  for (const unit of units(request)) {
-    const [files, there] = await Promise.all([contents(unit.from, unit, false, signal), existing(unit, signal)]);
-    for (const name of unit.names ?? []) {
-      if (!files.has(name)) result.missing.push(address({ ...unit.from, path: unit.from.path ? `${unit.from.path}/${name}` : name }));
-    }
-    const collides = [...files.keys()].some(name => there.has(name));
-    const comparison = collides ? await compare(unit, overwrite, signal) : undefined;
-    for (const [name, { Size: size }] of files) {
-      const target = there.get(name);
-      if (target) {
-        if (target.IsDir) throw new Error(`A destination folder already exists at ${address(unit.to)}/${name}`);
-        if (comparison?.same.has(name)) { result.same++; continue; }
-        if (overwrite && !comparison?.differing.has(name)) {
-          throw new Error(`Could not compare: ${address(unit.from)}/${name}`);
-        }
-        result.conflicts++;
-        result.conflictPaths.push(unit.prefix + name);
-        if (!overwrite) continue;
-      }
-      result.files++;
-      if (size < 0) result.unknownSizes++;
-      else result.bytes += size;
-    }
-  }
+  for (const unit of units(request)) await checkUnit(unit, result, signal);
+  result.conflicts = result.conflictPaths.length;
   result.examples = result.conflictPaths.slice(0, 20);
   return result;
 }
