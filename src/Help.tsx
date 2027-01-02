@@ -12,6 +12,8 @@ function Desktop() {
     <p>Double-click to open. Mark files with the boxes or Ctrl-click, and Shift-click to select a range. Click a column heading to sort.</p>
     <h3>Copy and move</h3>
     <p>Copy and Move send the marked files to the folder in the opposite pane. You can also drag them across to copy, or hold Shift to move.</p>
+    <h3>Download</h3>
+    <p>Download saves the selected file to this device. Folders cannot be downloaded.</p>
     <h3>Bookmarks</h3>
     <p>Star a folder to bookmark it for everyone using this server. In the bookmark list, type to search, use ↑ ↓ and Enter to open, or Shift+Enter to open in the opposite pane.</p>
   </>;
@@ -23,6 +25,8 @@ function Mobile() {
     <p>Tap a folder to open it or a file to preview it. Switch between the two locations with the A and B tabs.</p>
     <h3>Copy and move</h3>
     <p>Open the destination folder in one tab and the files in the other. Tick the files and folders, then tap Copy or Move to send them to the folder in the other tab.</p>
+    <h3>Download</h3>
+    <p>Tick a single file and tap Download to save it to this device.</p>
     <h3>Delete and rename</h3>
     <p>Delete permanently deletes the ticked files and folders. To rename, tick a single item and tap Rename.</p>
     <h3>Bookmarks and history</h3>

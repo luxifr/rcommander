@@ -25,6 +25,11 @@ const timer = setInterval(() => {
   clearInterval(timer);
   http.createServer((req, res) => {
     req.pipe(http.request({ socketPath, path: req.url, method: req.method, headers: req.headers }, up => {
+      // While "cut" exists, a served file breaks off after its first bytes.
+      if (req.method === "GET" && fs.existsSync(${JSON.stringify(join(root, "cut"))})) {
+        res.writeHead(up.statusCode, up.headers);
+        return up.once("data", chunk => res.write(chunk.subarray(0, 10), () => req.socket.destroy()));
+      }
       if (fs.existsSync(fault) && req.url === "/" + fs.readFileSync(fault, "utf8")) {
         fs.appendFileSync(log, req.url + "\\n");
         up.resume();

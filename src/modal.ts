@@ -2,7 +2,7 @@ import type { Config, Job, Place, Settings, Source } from "./model";
 import type { useJobs } from "./client";
 
 export const keys = {
-  F1: "Help", F3: "View", F4: "Rename", F5: "Copy", F6: "Move", F7: "Mkdir", F8: "Delete", F9: "Settings", F10: "History",
+  F1: "Help", F2: "Download", F3: "View", F4: "Rename", F5: "Copy", F6: "Move", F7: "Mkdir", F8: "Delete", F9: "Settings", F10: "History",
 } as const;
 export type Action = typeof keys[keyof typeof keys];
 

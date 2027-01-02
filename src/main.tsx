@@ -4,7 +4,7 @@ import { ArrowLeftRight, ChevronRight, CircleHelp, Settings2 } from "lucide-reac
 import { EvaShell } from "./components/evangelion/shell";
 import { playSfx, setSfxEnabled } from "./components/evangelion/sfx";
 import { address, defaults, hostList, type Config, type Entry, type Settings, type Source } from "./model";
-import { api, useJobs, useMobile } from "./client";
+import { api, download, useJobs, useMobile } from "./client";
 import { Pane, usePane, type PaneState } from "./Pane";
 import { Bookmarks, useBookmarks } from "./Bookmarks";
 import { readExplorer, useSaveExplorer } from "./explorerState";
@@ -102,15 +102,19 @@ function useModal(closed: () => void, submitted: () => void) {
   return { modal, error, busy, show, fail, submit };
 }
 
+const always: Action[] = ["Settings", "History", "Help"];
+const onSources: Action[] = ["Copy", "Move", "Delete"];
+
 function isDisabled(action: Action, { current, sources, single }: Explorer) {
-  if (action === "Settings" || action === "History" || action === "Help") return false;
+  if (always.includes(action)) return false;
   if (!current.place.remote) return true;
   if (action === "Mkdir") return false;
-  if (action === "Copy" || action === "Move" || action === "Delete") return !sources.length;
-  return !single;
+  if (onSources.includes(action)) return !sources.length;
+  // Folders cannot be downloaded.
+  return !single || action === "Download" && single.dir;
 }
 
-function modalFor(title: Exclude<Action, "View">, { current, other, sources, single }: Explorer): Modal {
+function modalFor(title: Exclude<Action, "View" | "Download">, { current, other, sources, single }: Explorer): Modal {
   switch (title) {
     case "Rename": return { title, item: single!, place: current.place };
     case "Mkdir": return { title, place: current.place };
@@ -160,7 +164,7 @@ function Panes({ explorer: { panes, side, focus, saveScroll }, remotes, mobile, 
   </>;
 }
 
-const mobileActions: Action[] = ["Rename", "Copy", "Move", "Mkdir", "Delete"];
+const mobileActions: Action[] = ["Download", "Rename", "Copy", "Move", "Mkdir", "Delete"];
 function KeyBar({ explorer, mobile, invoke }: {
   explorer: Explorer; mobile: boolean; invoke: (action: Action) => void;
 }) {
@@ -196,6 +200,7 @@ function Commander({ initial, remotes }: { initial: Config; remotes: string[] })
   function invoke(action: Action) {
     if (isDisabled(action, explorer)) return;
     if (action === "View") open(current, explorer.single!);
+    else if (action === "Download") download(explorer.single!);
     else show(modalFor(action, explorer));
   }
   useShortcuts(!modal, {

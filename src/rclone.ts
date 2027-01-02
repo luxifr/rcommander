@@ -1,6 +1,6 @@
 import { spawn } from "node:child_process";
 import { existsSync, mkdtempSync, rmdirSync, rmSync } from "node:fs";
-import { request } from "node:http";
+import { request, type IncomingHttpHeaders, type IncomingMessage } from "node:http";
 import { tmpdir } from "node:os";
 import { join as diskPath } from "node:path";
 import { setTimeout as wait } from "node:timers/promises";
@@ -21,7 +21,7 @@ export async function startDaemon() {
   const directory = mkdtempSync(diskPath(tmpdir(), "rcommander-"));
   socketPath = diskPath(directory, "rc.sock");
   const child = spawn("rclone", [
-    "rcd", "--rc-addr", socketPath, "--rc-no-auth", "--ask-password=false",
+    "rcd", "--rc-addr", socketPath, "--rc-no-auth", "--rc-serve", "--ask-password=false",
   ], { stdio: "inherit" });
   process.on("exit", () => {
     child.kill();
@@ -61,6 +61,17 @@ export function rc<T>(endpoint: string, body: object = {}, signal?: AbortSignal)
     req.on("timeout", () => req.destroy(new Error(`${endpoint} timed out`)));
     req.on("error", reject);
     req.end(JSON.stringify(body));
+  });
+}
+
+// Reads a file through rclone's object server, which passes it on as it arrives.
+export function serve(place: Place, method: string, headers: IncomingHttpHeaders, signal: AbortSignal) {
+  const path = [`[${place.remote}:]`, ...place.path.split("/")].map(encodeURIComponent).join("/");
+  return new Promise<IncomingMessage>((resolve, reject) => {
+    const { range } = headers;
+    const req = request({ socketPath, path: `/${path}`, method, headers: range ? { range } : {}, signal }, resolve);
+    req.on("error", reject);
+    req.end();
   });
 }
 

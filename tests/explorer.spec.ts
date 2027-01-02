@@ -1240,3 +1240,18 @@ test("an empty environment variable explains the alert instead of offering to sa
   await expect(alert).toContainText("RCMD_ALLOWED_HOSTS is set but empty");
   await expect(alert.getByRole("button")).toHaveCount(0);
 });
+
+test("download saves the file under the cursor and is off for folders", async ({ page }) => {
+  await page.route("**/api/download?*", route => route.fulfill({
+    body: "content", headers: { "Content-Disposition": "attachment; filename=one.txt" },
+  }));
+  await page.goto("/");
+  const button = page.getByRole("button", { name: /Download$/ });
+  const pane = page.getByRole("region", { name: "Pane A" });
+  await expect(pane.getByRole("button", { name: "folder", exact: true })).toBeVisible();
+  await expect(button).toBeDisabled();
+  await pane.getByRole("button", { name: "one.txt", exact: true }).click();
+  const [saved] = await Promise.all([page.waitForEvent("download"), page.keyboard.press("F2")]);
+  expect(new URL(saved.url()).searchParams.get("path")).toBe("one.txt");
+  await expect(button).toBeEnabled();
+});
