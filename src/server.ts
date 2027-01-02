@@ -3,6 +3,7 @@ import express, { type ErrorRequestHandler } from "express";
 import { z } from "zod";
 import { bookmarks, changeBookmark, config, saveConfig } from "./config.ts";
 import { checkHost } from "./hosts.ts";
+import { download } from "./download.ts";
 import { acknowledge, clearHistory, Conflict, drain, enqueue, jobs, plan, recover, retry, revision, stop } from "./jobs.ts";
 import { bookmark, brief, filename, isFlagged, location, source, summarize, transfer, type Job, type Place } from "./model.ts";
 import { preflight } from "./preflight.ts";
@@ -56,6 +57,11 @@ app.post("/api/view", async (req, res) => {
   const { result } = await rc<{ result: string }>("operations/getfile", { ...params(item), count: 65536 });
   res.json(result);
 });
+app.get("/api/download", download(async query => {
+  const place = location.extend({ path: location.shape.path.nonempty() }).parse(query);
+  await verify(place);
+  return place;
+}));
 app.post("/api/mkdir", async (req, res) => {
   const place = source.parse(req.body);
   await verify(place);

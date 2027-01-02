@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import { Input } from "@ui-sdk/react/input";
-import { api } from "./client";
+import { api, download } from "./client";
 import { EvaSlider, EvaSwitch } from "./controls";
 import { Confirm } from "./Dialog";
 import { overwriteWarning, type DialogProps } from "./modal";
@@ -15,6 +15,7 @@ export function ViewDialog({ modal: { item }, app }: DialogProps<"View">) {
   return <>
     <h3>{address(item)}</h3>Text preview · first 64 KiB<pre>{text}</pre>
     <div className="actions">
+      <button className="eu-btn" onClick={() => download(item)}>Download</button>
       <button className="eu-btn" onClick={() => app.show({ title: "Rename", place: app.place, item })}>Rename</button>
     </div>
   </>;

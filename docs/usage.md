@@ -28,6 +28,13 @@ from the source.
 
 Use the app's Help panel for controls and shortcuts.
 
+## Download
+
+Select one file and choose **Download** (F2), or use the button in its preview.
+The server passes the file on as it reads it, without storing a copy, and your
+browser shows the progress. Folders and several files at once cannot be
+downloaded yet. Downloads do not appear in the transfer history.
+
 ## Bookmarks and transfer history
 
 Bookmarks save remote paths, not folders. They are shared by all clients of

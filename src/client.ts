@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import { type Job, type JobStatus, type TransferFile } from "./model";
+import { type Job, type JobStatus, type Place, type TransferFile } from "./model";
 import { playSfx } from "./components/evangelion/sfx";
 
 export async function api<T>(path: string, body?: unknown, method = body === undefined ? "GET" : "POST", signal?: AbortSignal): Promise<T> {
@@ -12,6 +12,14 @@ export async function api<T>(path: string, body?: unknown, method = body === und
   const payload = await response.json();
   if (!response.ok) throw new Error(payload.error);
   return payload;
+}
+
+// Hands the file to the browser, which saves it and shows its own progress.
+export function download({ remote, path }: Place) {
+  const link = document.createElement("a");
+  link.href = `/api/download?${new URLSearchParams({ remote, path })}`;
+  link.download = "";
+  link.click();
 }
 
 type Status = JobStatus & { revision: number };

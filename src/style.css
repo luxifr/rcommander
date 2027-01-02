@@ -215,7 +215,7 @@ main { flex: 1; min-height: 0; display: grid; grid-template-columns: repeat(2, m
 .live-stats { display: flex; flex-wrap: wrap; margin-left: -3ch; clip-path: inset(0 0 0 3ch); }
 .live-stats span { white-space: pre; }
 .live-stats span:first-child { margin-left: 3ch; }
-.keys { gap: 5px; display: grid; grid-template-columns: repeat(9, minmax(0, 1fr)); font-size: min(1em, 1.38vw); }
+.keys { gap: 5px; display: grid; grid-template-columns: repeat(10, minmax(0, 1fr)); font-size: min(1em, 1.38vw); }
 .keys button { background: var(--hot); color: var(--eu-accent-ink); height: 34px; text-transform: uppercase; justify-content: flex-start; gap: 0; }
 kbd { font: 400 .96em var(--eva-mono); color: var(--hot); background: var(--eu-bg); margin: 0 8% 0 3px; padding: 4px; min-width: 2em; }
 [data-fui] .keys { font-size: min(.82em, 1.02vw); }
@@ -363,7 +363,7 @@ dd { margin: 0; }
   .file.cursor { outline: none; }
   .file .item { gap: 7px; }
   .filter { width: 35%; }
-  .keys { grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 3px; font-size: min(.95em, 4vw); }
+  .keys { grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 3px; font-size: min(.95em, 4vw); }
   [data-fui] .keys { font-size: min(.85em, 3.1vw); }
   .keys button { justify-content: center; padding: 3px; }
   .monitor-bar { font-size: min(.86em, 3.4vw); gap: 8px; height: 40px; }

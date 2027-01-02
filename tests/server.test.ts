@@ -188,3 +188,31 @@ test("only listed hosts and loopback are served once allowed hosts are set", asy
     }
   }
 });
+
+const downloadUrl = (port: number, path: string, remote = "from") =>
+  `http://127.0.0.1:${port}/api/download?${new URLSearchParams({ remote, path })}`;
+
+test("a file downloads as an attachment, whole or in part", async t => {
+  const { root, port } = await setup(t);
+  const name = "odd #%? näme.html";
+  writeFileSync(join(root, "from", name), "0123456789");
+  const whole = await fetch(downloadUrl(port, name));
+  assert.equal(await whole.text(), "0123456789");
+  assert.equal(whole.headers.get("content-type"), "application/octet-stream");
+  assert.match(whole.headers.get("content-disposition")!, /^attachment; .*n%C3%A4me\.html/);
+  assert.equal(whole.headers.get("content-length"), "10");
+  const part = await fetch(downloadUrl(port, name), { headers: { Range: "bytes=2-4" } });
+  assert.deepEqual([part.status, await part.text()], [206, "234"]);
+  assert.equal((await fetch(downloadUrl(port, "missing"))).status, 404);
+  assert.equal((await fetch(downloadUrl(port, "../rclone.conf"))).status, 400);
+  assert.equal((await fetch(downloadUrl(port, ""))).status, 400);
+  assert.equal((await fetch(downloadUrl(port, name, "unknown"))).status, 409);
+});
+
+test("a download that breaks off fails instead of ending early", async t => {
+  const { root, port } = await setup(t, { faults: true });
+  writeFileSync(join(root, "from/big"), "x".repeat(100000));
+  writeFileSync(join(root, "cut"), "");
+  const response = await fetch(downloadUrl(port, "big"));
+  await assert.rejects(response.arrayBuffer());
+});
