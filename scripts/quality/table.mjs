@@ -49,6 +49,14 @@ export function insertTable(document, releases) {
   return `${document.slice(0, from + start.length)}\n${table(releases)}\n${document.slice(to)}`;
 }
 
+// The newest record leads the table if its commit is younger than the latest release.
+export function unreleased(records, latestRelease) {
+  const time = (record) => Date.parse(record.commit.committed);
+  const newest = [...records].sort((a, b) => time(b) - time(a))[0];
+  if (!newest || (latestRelease && time(newest) <= Date.parse(latestRelease))) return [];
+  return [{ tag: `\`${newest.commit.hash.slice(0, 12)}\``, record: newest }];
+}
+
 // Stable versions only, newest first.
 export function sortReleases(tags) {
   const version = (tag) => /^v(\d+)\.(\d+)\.(\d+)$/.exec(tag)?.slice(1).map(Number);

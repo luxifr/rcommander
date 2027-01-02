@@ -9,9 +9,11 @@ new file. Recording a commit again replaces its file.
 
 After tagging a release, run `sh scripts/quality.sh --releases` and commit the
 result. It measures every version tag that has no record yet with the current
-tools, and rewrites this table.
+tools, and rewrites this table. If the newest record is of a commit after the
+latest release, it leads the table under its hash. `--record` updates the table
+too.
 
-Marked cells changed notably since the release in the row below: 🟢 better,
+Marked cells changed notably since the row below: 🟢 better,
 🔴 worse, 🔵 neither, with ▲ or ▼ for the direction. "Excess" is how far
 functions are over the limits in all of `src`. The other code columns leave
 out copied third-party code.
@@ -19,6 +21,8 @@ out copied third-party code.
 <!-- releases:start -->
 | Release | Date | Code lines | API tests | Line coverage | Branch coverage | Complexity excess | Cognitive excess | Length excess | Max complexity | Longest function |
 | --- | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| `f5f18fd64546` | 2027-01-02 | **3089** 🔵▲ | 36 | 95.36% | 90.5% | **13** 🟢▼ | **0** 🟢▼ | **0** 🟢▼ | **10** 🟢▼ | **54** 🟢▼ |
+| v0.4.1 | 2027-01-01 | 2736 | **34** 🟢▲ | 95.79% | 91.44% | 182 | 113 | 291 | 54 | 272 |
 | v0.4.0 | 2026-12-31 | 2735 | **27** 🟢▲ | 95.78% | 90.45% | **182** 🔴▲ | 113 | 290 | **54** 🔴▲ | 272 |
 | v0.3.0 | 2026-12-26 | 2666 | 17 | 94.84% | 89.44% | **165** 🟢▼ | 107 | **272** 🟢▼ | 42 | **254** 🟢▼ |
 | v0.2.0 | 2026-12-26 | 2708 | 17 | 94.84% | 89.66% | 175 | 111 | 307 | 45 | 285 |
