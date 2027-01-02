@@ -1,16 +1,19 @@
 import { spawnSync } from "node:child_process";
-import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, relative } from "node:path";
+import { fileURLToPath } from "node:url";
 import { ESLint } from "eslint";
 import madge from "madge";
 import { compare, weigh } from "./compare.mjs";
 import { buildRecord, metrics, recordName } from "./record.mjs";
+import { recordReleases, writeTable } from "./releases.mjs";
 import { measureSizes, readCommit } from "./stats.mjs";
 
 const baselineFile = "scripts/quality/baseline.json";
-const configFile = "scripts/quality/eslint.config.mjs";
-const historyDir = ".quality/history";
+// The rules belong to these tools, which may measure another checkout.
+const configFile = fileURLToPath(new URL("eslint.config.mjs", import.meta.url));
+const historyDir = process.env.QUALITY_HISTORY ?? ".quality/history";
 
 async function analyzeImports() {
   const graph = await madge("src", { fileExtensions: ["ts", "tsx"], tsConfig: "tsconfig.json" });
@@ -140,6 +143,8 @@ async function writeRecord({ commit, passed, cycles, imports, totals, coverage }
 }
 
 function checkBaseline(current, findings) {
+  // Releases from before the gate existed have nothing to compare with.
+  if (!existsSync(baselineFile)) return null;
   const { worse, better } = compare(JSON.parse(readFileSync(baselineFile, "utf8")), current);
   list("Worse than the baseline:", worse);
   list(
@@ -152,8 +157,9 @@ function checkBaseline(current, findings) {
 }
 
 async function main(args) {
+  if (args[0] === "--releases") return recordReleases(args.slice(1));
   if (args.length > 1 || args.some((arg) => arg !== "--update" && arg !== "--record")) {
-    console.error("Usage: sh scripts/quality.sh [--update | --record]");
+    console.error("Usage: sh scripts/quality.sh [--update | --record | --releases [tag...]]");
     return 2;
   }
   // Fails early, before the slow part.
@@ -176,8 +182,11 @@ async function main(args) {
   }
 
   const status = checkBaseline(current, findings);
-  if (commit) await writeRecord({ commit, passed: !status, cycles, imports, totals, coverage });
-  return status;
+  const passed = status === null ? null : !status;
+  if (commit) await writeRecord({ commit, passed, cycles, imports, totals, coverage });
+  // Another checkout's history means that the caller writes the table.
+  if (commit && !process.env.QUALITY_HISTORY) writeTable();
+  return status ?? 0;
 }
 
 process.exitCode = await main(process.argv.slice(2));
