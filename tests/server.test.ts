@@ -354,3 +354,14 @@ test("only known media types are served for showing, and without running scripts
   assert.equal((await get("d.html")).status, 415);
   assert.equal((await get("missing.png")).status, 404);
 });
+
+test("a folder's size counts everything inside it", async t => {
+  const { root, api } = await setup(t);
+  mkdirSync(join(root, "from/tree/deep"), { recursive: true });
+  writeFileSync(join(root, "from/tree/a"), "123");
+  writeFileSync(join(root, "from/tree/deep/b"), "45678");
+  const { count, bytes } = await api("size", { remote: "from", path: "tree" });
+  assert.deepEqual([count, bytes], [2, 8]);
+  await assert.rejects(api("size", { remote: "from", path: "missing" }), /not found/);
+  await assert.rejects(api("size", { remote: "nope", path: "" }), /Unknown remote/);
+});

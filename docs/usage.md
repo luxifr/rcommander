@@ -9,6 +9,13 @@ it clears that selection. Copy and Move send the selection of the pane you are
 in to the folder in the other one, which is the other tab on small screens. The
 browser remembers pane locations and selections between visits.
 
+## Folder sizes
+
+Folders show `<DIR>` instead of a size. Click or tap it, or press F3 on the
+folder, to count the files inside; hover over the result to see how many there
+are. Counting a large folder on a remote can take a while, and stops if you open
+another folder. Refreshing the pane or finishing a transfer clears the results.
+
 ## Copy, move, and delete
 
 Choose a destination and start a copy or move to review a preflight summary

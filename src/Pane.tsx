@@ -12,6 +12,7 @@ import { EvaSelect } from "./controls";
 import { useVirtualRows } from "./virtualRows";
 import { api, bytes } from "./client";
 import type { PaneView } from "./explorerState";
+import { useFolderSizes } from "./folderSizes";
 
 const collator = new Intl.Collator(undefined, { numeric: true, sensitivity: "base" });
 type Sort = PaneView["sort"];
@@ -82,6 +83,7 @@ export function usePane(remote: string, hidden: boolean, revision: number, start
     startup, place, marked, filter, sort, cursor: cursorPath, scrollTop: scrollTop.current,
   }), [startup, place, marked, filter, sort, cursorPath]);
   const marks = useMemo(() => new Set(marked), [marked]);
+  const folderSizes = useFolderSizes(files);
   const selected = useMemo(() => rows.filter(f => marks.has(f.path)), [rows, marks]);
   const sources = selected.length ? selected : current ? [current] : [];
   function go(path: string, nextRemote = place.remote) {
@@ -96,7 +98,7 @@ export function usePane(remote: string, hidden: boolean, revision: number, start
     mark(old => old.includes(file.path) ? old.filter(p => p !== file.path) : [...old, file.path]);
   }
   return {
-    place, rows, current, sources, selected, marks, toggle, mark, index, point, steps,
+    ...folderSizes, place, rows, current, sources, selected, marks, toggle, mark, index, point, steps,
     // Scrolls to the cursor even if it was already on that row.
     moveTo: (row: number) => { point(row); step(n => n + 1); },
     filter, filterBy, sort, setSort, loading, error, list, search, go, snapshot, scrollTop, refresh,
@@ -214,6 +216,15 @@ function Columns({ pane: p }: { pane: PaneState }) {
 
 type ListingProps = Pick<PaneProps, "pane" | "mobile" | "open" | "drag">;
 
+// A folder's size is only counted when asked for, as that can take a while.
+function DirSize({ pane: p, item, index }: { pane: PaneState; item: Entry; index: number }) {
+  const size = p.sizes.get(item.path);
+  return <button className="dir-size" tabIndex={-1} aria-label={`Size of ${item.name}`}
+    title={size?.detail ?? "Count the size (F3)"} onClick={() => { p.point(index); p.measure(item); }}>
+    {size?.text ?? "<DIR>"}
+  </button>;
+}
+
 function Row({ pane: p, item, index, mobile, open, drag, tooltip }: ListingProps & {
   item: Entry; index: number; tooltip: ReturnType<typeof useOverflowTooltip>["controller"];
 }) {
@@ -243,7 +254,7 @@ function Row({ pane: p, item, index, mobile, open, drag, tooltip }: ListingProps
       <FileIcon item={item} /><span data-truncate>{item.name}</span>
       {mobile && item.dir && <ChevronRight />}
     </TooltipTrigger>
-    <span>{item.dir ? "<DIR>" : bytes(item.size)}</span>
+    {item.dir ? <DirSize pane={p} item={item} index={index} /> : <span>{bytes(item.size)}</span>}
     <time dateTime={item.modified}>{item.modified?.slice(0, 16).replace("T", " ")}</time>
   </div>;
 }
