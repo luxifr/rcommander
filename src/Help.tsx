@@ -17,7 +17,7 @@ function Desktop() {
     <h3>Folder sizes</h3>
     <p>Click a folder's &lt;DIR&gt; or press F3 on it to count what it holds.</p>
     <h3>Upload</h3>
-    <p>Use the upload button above a pane, or drop files from your computer onto it. Keep the tab open until it finishes.</p>
+    <p>Use the upload buttons above a pane, one for files and one for a folder, or drop either from your computer onto it. Keep the tab open until it finishes.</p>
     <h3>Download</h3>
     <p>Download saves the selected file to this device. Folders cannot be downloaded.</p>
     <h3>Bookmarks</h3>
@@ -32,7 +32,7 @@ function Mobile() {
     <h3>Copy and move</h3>
     <p>Open the destination folder in one tab and the files in the other. Tick the files and folders, then tap Copy or Move to send them to the folder in the other tab.</p>
     <h3>Upload</h3>
-    <p>Tap the upload button above the files. Keep the tab open until it finishes.</p>
+    <p>Tap an upload button above the files, for files or for a folder. Keep the tab open until it finishes.</p>
     <h3>Download</h3>
     <p>Tick a single file and tap Download to save it to this device.</p>
     <h3>Delete and rename</h3>

@@ -63,7 +63,7 @@ pass on the one the browser sent. Some do not by default; nginx, for example,
 needs `proxy_set_header Host $http_host;`. Configuring this is the operator's
 responsibility.
 
-Uploads are sent as one request per file. A proxy must allow request bodies as
+Uploads are sent as one request per file, also for folders. A proxy must allow request bodies as
 large as your files and should not buffer them; in nginx, set
 `client_max_body_size 0;` and `proxy_request_buffering off;`. For downloads,
 `proxy_buffering off;` keeps the proxy from storing files on disk.

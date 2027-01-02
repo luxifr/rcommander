@@ -17,6 +17,9 @@ function save(records = jobs) {
 }
 export class Conflict extends Error {}
 
+// Writes down what changed about a job that the caller carries out itself.
+export const record = () => save();
+
 export function clearHistory(ids: Set<string>) {
   const kept = jobs.filter(job => !ids.has(job.id) || isActive(job));
   save(kept);

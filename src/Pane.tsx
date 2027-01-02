@@ -2,7 +2,7 @@ import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, typ
 import {
   ArrowDown, ArrowUp, ArrowUpLeft, Check, ChevronRight, ChevronsUp,
   File, FileArchive, FileCode2, FileImage, FileMusic, FileText, Film, Folder,
-  FolderOpen, RefreshCw, Search, Upload, X,
+  FolderOpen, FolderUp, RefreshCw, Search, Upload, X,
 } from "lucide-react";
 import { address, type Entry, type Place, type Source } from "./model";
 import { TooltipTrigger } from "@ui-sdk/react/tooltip";
@@ -13,6 +13,7 @@ import { useVirtualRows } from "./virtualRows";
 import { api, bytes } from "./client";
 import type { PaneView } from "./explorerState";
 import { useFolderSizes } from "./folderSizes";
+import { dropped, pickedFiles, pickedFolder, type Picked } from "./picked";
 
 const collator = new Intl.Collator(undefined, { numeric: true, sensitivity: "base" });
 type Sort = PaneView["sort"];
@@ -134,35 +135,26 @@ interface PaneProps {
   open: (item: Entry) => void;
   drop: (dest: Place, move: boolean) => void;
   drag: (items: Source[]) => void;
-  upload: (files: File[], folderCount: number) => void;
+  upload: (picked: Picked) => void;
 }
 
 const carries = (e: DragEvent) => ["application/x-rcommander", "Files"].some(type => e.dataTransfer.types.includes(type));
 
-// The files in a drop from outside the app. Folders cannot be read as files.
-function dropped({ items }: DataTransfer) {
-  const files: File[] = [];
-  let folders = 0;
-  for (const item of Array.from(items)) {
-    if (item.webkitGetAsEntry()?.isDirectory) folders++;
-    else {
-      const file = item.getAsFile();
-      if (file) files.push(file);
-    }
+// One button for files, and one for a folder, which needs a picker of its own.
+function UploadButtons({ upload }: Pick<PaneProps, "upload">) {
+  const files = useRef<HTMLInputElement>(null);
+  const folder = useRef<HTMLInputElement>(null);
+  function chosen(input: HTMLInputElement, pick: (files: File[]) => Picked) {
+    const list = Array.from(input.files ?? []);
+    // Lets the same files be chosen again.
+    input.value = "";
+    if (list.length) upload(pick(list));
   }
-  return [files, folders] as const;
-}
-
-function UploadButton({ upload }: Pick<PaneProps, "upload">) {
-  const input = useRef<HTMLInputElement>(null);
   return <>
-    <input type="file" multiple hidden ref={input} onChange={e => {
-      const files = Array.from(e.target.files ?? []);
-      // Lets the same files be chosen again.
-      e.target.value = "";
-      if (files.length) upload(files, 0);
-    }} />
-    <IconButton tip="Upload files" onClick={() => input.current!.click()}><Upload /></IconButton>
+    <input type="file" multiple hidden ref={files} onChange={e => chosen(e.target, pickedFiles)} />
+    <input type="file" hidden ref={folder} {...{ webkitdirectory: "" }} onChange={e => chosen(e.target, pickedFolder)} />
+    <IconButton tip="Upload files" onClick={() => files.current!.click()}><Upload /></IconButton>
+    <IconButton tip="Upload a folder" onClick={() => folder.current!.click()}><FolderUp /></IconButton>
   </>;
 }
 
@@ -171,7 +163,7 @@ function PaneHeader({ pane: p, label, remotes, upload }: Pick<PaneProps, "pane" 
     <strong>{label}</strong>
     <EvaSelect label={`Remote ${label}`} value={p.place.remote} change={remote => p.go("", remote)}
       options={remotes.map(r => ({ value: r, label: `${r}:` }))} />
-    <UploadButton upload={upload} />
+    <UploadButtons upload={upload} />
     <IconButton tip="Parent directory (Backspace)" disabled={!p.place.path} onClick={p.up}><ChevronsUp /></IconButton>
     <IconButton tip="Refresh (Ctrl+R)" onClick={p.refresh}><RefreshCw className={p.loading ? "spin" : ""} /></IconButton>
   </header>;
@@ -325,8 +317,9 @@ export function Pane({ pane, label, active, activate, remotes, mobile, open, dra
     e.preventDefault();
     setOver(false);
     if (!e.dataTransfer.types.includes("Files")) return drop(pane.place, e.shiftKey);
-    const [files, folders] = dropped(e.dataTransfer);
-    if (files.length || folders) upload(files, folders);
+    void dropped(e.dataTransfer).then(picked => {
+      if (picked.files.length || picked.folders.length || picked.unreadable.length) upload(picked);
+    });
   }
   return <section aria-label={`Pane ${label}`} className={`pane ${active ? "active" : ""} ${over ? "drop" : ""}`}
     onPointerDown={activate} onFocus={activate} onDragOver={allowDrop}

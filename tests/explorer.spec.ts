@@ -1,4 +1,5 @@
 import { expect, test, type Locator, type Page } from "@playwright/test";
+import { mkdirSync, writeFileSync } from "node:fs";
 import { address, defaults, summarize, type Bookmark, type BookmarkChange, type Job } from "../src/model";
 
 // Newest first, like the API. Fixtures only fill in the fields under test.
@@ -1265,11 +1266,11 @@ test("upload lists what is already there and sends only what was agreed", async 
   await page.goto("/");
   const pane = page.getByRole("region", { name: "Pane A" });
   const files = ["one.txt", "folder", "new.txt"].map(name => ({ name, mimeType: "text/plain", buffer: Buffer.from(name) }));
-  await pane.locator("input[type=file]").setInputFiles(files);
+  await pane.locator("input[type=file][multiple]").setInputFiles(files);
   const dialog = page.getByRole("dialog", { name: "Upload" });
   await expect(dialog).toContainText("1 of 3 files to upload");
   await expect(dialog).toContainText("existing files will be skipped");
-  await expect(dialog).toContainText("a folder has the same name");
+  await expect(dialog).toContainText("a file and a folder have the same name");
   await dialog.getByRole("switch", { name: "Overwrite existing files" }).click();
   await expect(dialog).toContainText("2 of 3 files to upload");
   await dialog.getByRole("button", { name: "Confirm Upload" }).click();
@@ -1368,4 +1369,68 @@ test("folder sizes are counted on request", async ({ page }) => {
   await page.keyboard.press("F3");
   await expect(size).toHaveText("2.0 KiB");
   await expect(pane.getByRole("button", { name: "Size of folder" })).toBeVisible();
+});
+
+test("a dropped folder is uploaded under one job, without what is already there", async ({ page }) => {
+  const requests: string[] = [];
+  await page.route("**/api/upload/folder**", route => {
+    const url = new URL(route.request().url());
+    const body = route.request().method() === "POST" ? route.request().postDataJSON() : undefined;
+    requests.push(url.pathname.endsWith("/end") ? `end ${body.cancelled}`
+      : body ? `start ${body.path} ${body.files} ${body.empty}` : `file ${url.searchParams.get("path")}`);
+    return route.fulfill({ json: { state: "done" } });
+  });
+  await page.goto("/");
+  await expect(page.getByRole("region", { name: "Pane A" })).toBeVisible();
+  // A script cannot make a real folder, so this stands in for the browser's view of one.
+  await page.evaluate(() => {
+    const file = (name: string) => ({ name, isFile: true, isDirectory: false,
+      file: (done: (file: File) => void) => done(new File([name], name)) });
+    const folder = (name: string, children: object[]) => ({ name, isFile: false, isDirectory: true,
+      createReader: () => {
+        let batches = [children, []];
+        return { readEntries: (done: (entries: object[]) => void) => done(batches.shift()!) };
+      } });
+    const album = folder("folder", [file("nested.txt"), folder("deep", [file("new.txt")]), folder("none", [])]);
+    DataTransferItem.prototype.webkitGetAsEntry = () => album as unknown as FileSystemEntry;
+  });
+  const dataTransfer = await page.evaluateHandle(() => {
+    const transfer = new DataTransfer();
+    transfer.items.add(new File([""], "folder"));
+    return transfer;
+  });
+  await page.getByRole("region", { name: "Pane A" }).dispatchEvent("drop", { dataTransfer });
+  const dialog = page.getByRole("dialog", { name: "Upload" });
+  // It is merged into the folder of that name, which already has one of the files.
+  await expect(dialog).toContainText("1 of 2 files to upload");
+  await dialog.getByRole("switch", { name: "Overwrite existing files" }).click();
+  await expect(dialog).toContainText("2 of 2 files to upload");
+  await dialog.getByRole("button", { name: "Confirm Upload" }).click();
+  await expect.poll(() => requests).toEqual([
+    "start folder 2 folder/none", "file folder/nested.txt", "file folder/deep/new.txt", "end false",
+  ]);
+});
+
+test("cancelling the waiting files stops a picked folder after the current one", async ({ page }, info) => {
+  const folder = info.outputPath("pictures");
+  mkdirSync(folder, { recursive: true });
+  for (const name of ["a", "b", "c"]) writeFileSync(`${folder}/${name}`, name);
+  const requests: string[] = [];
+  let release = () => {};
+  const held = new Promise<void>(resolve => { release = resolve; });
+  await page.route("**/api/upload/folder**", async route => {
+    const req = route.request();
+    if (req.method() === "PUT") {
+      requests.push("file");
+      await held;
+    } else if (req.url().endsWith("/end")) requests.push(`end ${req.postDataJSON().cancelled}`);
+    return route.fulfill({ json: { state: "done" } });
+  });
+  await page.goto("/");
+  await page.getByRole("region", { name: "Pane B" }).locator("input[webkitdirectory]").setInputFiles(folder);
+  await page.getByRole("dialog", { name: "Upload" }).getByRole("button", { name: "Confirm Upload" }).click();
+  await expect(page.getByText("2 waiting")).toBeVisible();
+  await page.getByRole("button", { name: "Cancel waiting" }).click();
+  release();
+  await expect.poll(() => requests).toEqual(["file", "end true"]);
 });

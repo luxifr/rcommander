@@ -123,13 +123,13 @@ export async function discard(place: Place) {
 export async function remotes() {
   return (await rc<{ remotes: string[] }>("config/listremotes")).remotes ?? [];
 }
-interface Item { Name: string; Size: number; IsDir: boolean; ModTime: string }
-export async function list(place: Place): Promise<Entry[]> {
+interface Item { Path: string; Name: string; Size: number; IsDir: boolean; ModTime: string }
+export async function list(place: Place, recurse = false): Promise<Entry[]> {
   const { list } = await rc<{ list: Item[] }>("operations/list", {
-    ...params(place), opt: { noMimeType: true },
+    ...params(place), opt: { noMimeType: true, recurse },
   });
   return list.map(item => ({
-    remote: place.remote, path: join(place.path, item.Name), name: item.Name,
+    remote: place.remote, path: item.Path, name: item.Name,
     size: item.Size, dir: item.IsDir, modified: item.ModTime,
   }));
 }

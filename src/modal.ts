@@ -1,5 +1,7 @@
 import type { Config, Job, Place, Settings, Source } from "./model";
 import type { useJobs } from "./client";
+import type { Picked } from "./picked";
+import type { Sending } from "./uploads";
 
 export const keys = {
   F1: "Help", F2: "Download", F3: "View", F4: "Rename", F5: "Copy", F6: "Move", F7: "Mkdir", F8: "Delete", F9: "Settings", F10: "History",
@@ -24,7 +26,7 @@ interface Modals {
   Copy: Transfer;
   Move: Transfer;
   Delete: { sources: Source[] };
-  Upload: { place: Place; files: File[]; folderCount: number };
+  Upload: { place: Place; picked: Picked };
 }
 export type Title = keyof Modals;
 export type Modal<T extends Title = Title> = { [K in T]: { title: K } & Modals[K] }[T];
@@ -49,7 +51,7 @@ export interface App {
   preview: (change: Partial<Settings>) => void;
   refresh: () => void;
   unmark: () => void;
-  upload: (files: File[], place: Place, overwrite: boolean) => void;
+  upload: (uploads: Sending[], place: Place, overwrite: boolean) => void;
 }
 export interface DialogProps<T extends Title> { modal: Modal<T>; app: App }
 

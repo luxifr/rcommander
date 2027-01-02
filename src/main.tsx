@@ -165,7 +165,7 @@ function Panes({ explorer: { panes, side, focus, saveScroll }, remotes, mobile, 
     <main>{panes.map((pane, i) => (!mobile || i === side) &&
       <Pane key={i} label={i ? "B" : "A"} pane={pane} active={i === side} activate={() => focus(i)} saveScroll={saveScroll}
         remotes={remotes} mobile={mobile} open={item => open(pane, item)}
-        upload={(files, folderCount) => show({ title: "Upload", place: pane.place, files, folderCount })}
+        upload={picked => show({ title: "Upload", place: pane.place, picked })}
         drag={items => { dragging.current = items; }} drop={(destination, move) => {
           if (dragging.current.length) show({ title: move ? "Move" : "Copy", sources: dragging.current, destination });
         }}>
