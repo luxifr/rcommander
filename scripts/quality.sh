@@ -1,6 +1,7 @@
 #!/bin/sh
 # Compare code quality with scripts/quality/baseline.json and run the API tests
-# for coverage. Pass --update to record the current values. Needs rclone.
+# for coverage. Pass --update to set the current values as the baseline, or --record to add
+# them and code statistics to .quality/history. Needs rclone.
 set -eu
 cd "$(dirname "$0")/.."
 tools=scripts/quality

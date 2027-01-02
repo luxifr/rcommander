@@ -1,0 +1,1431 @@
+{
+  "schema": 1,
+  "commit": {
+    "hash": "f5f18fd64546f1d27d863d5fa836762991cf9323e6d7ac01ad788e86f69acd62",
+    "committed": "2027-01-02T09:45:45Z",
+    "subject": "feat: record quality metrics and code statistics per commit"
+  },
+  "recorded": "2027-01-02T09:46:39.946Z",
+  "tools": {
+    "node": "26.15.1",
+    "eslint": "10.17.0"
+  },
+  "gate": {
+    "passed": true,
+    "cycles": []
+  },
+  "tests": {
+    "api": 36
+  },
+  "coverage": {
+    "lines": 95.36,
+    "branches": 90.5
+  },
+  "findings": {
+    "react-hooks/exhaustive-deps": 2,
+    "complexity": 13
+  },
+  "summary": {
+    "src": {
+      "files": 26,
+      "lines": 3395,
+      "code": 3089,
+      "comment": 87,
+      "blank": 219,
+      "complexity": {
+        "count": 580,
+        "total": 1210,
+        "mean": 2.09,
+        "p90": 4,
+        "max": 10
+      },
+      "cognitive": {
+        "count": 206,
+        "total": 464,
+        "mean": 2.25,
+        "p90": 5,
+        "max": 10
+      },
+      "functionLines": {
+        "count": 580,
+        "total": 3246,
+        "mean": 5.6,
+        "p90": 14,
+        "max": 54
+      }
+    },
+    "tests": {
+      "files": 7,
+      "lines": 1939,
+      "code": 1823,
+      "comment": 12,
+      "blank": 104
+    },
+    "scripts": {
+      "files": 14,
+      "lines": 873,
+      "code": 789,
+      "comment": 21,
+      "blank": 63
+    }
+  },
+  "files": [
+    {
+      "path": "scripts/check-image.sh",
+      "area": "scripts",
+      "vendored": false,
+      "lines": 91,
+      "code": 91,
+      "blank": 0,
+      "findings": {}
+    },
+    {
+      "path": "scripts/check-updates.sh",
+      "area": "scripts",
+      "vendored": false,
+      "lines": 35,
+      "code": 31,
+      "blank": 4,
+      "findings": {}
+    },
+    {
+      "path": "scripts/check.sh",
+      "area": "scripts",
+      "vendored": false,
+      "lines": 8,
+      "code": 8,
+      "blank": 0,
+      "findings": {}
+    },
+    {
+      "path": "scripts/dev.mjs",
+      "area": "scripts",
+      "vendored": false,
+      "lines": 35,
+      "code": 33,
+      "comment": 0,
+      "blank": 2,
+      "findings": {}
+    },
+    {
+      "path": "scripts/generate-release-notes.mjs",
+      "area": "scripts",
+      "vendored": false,
+      "lines": 121,
+      "code": 107,
+      "comment": 0,
+      "blank": 14,
+      "findings": {}
+    },
+    {
+      "path": "scripts/quality.sh",
+      "area": "scripts",
+      "vendored": false,
+      "lines": 11,
+      "code": 11,
+      "blank": 0,
+      "findings": {}
+    },
+    {
+      "path": "scripts/quality/compare.mjs",
+      "area": "scripts",
+      "vendored": false,
+      "lines": 37,
+      "code": 31,
+      "comment": 3,
+      "blank": 3,
+      "findings": {}
+    },
+    {
+      "path": "scripts/quality/eslint.config.mjs",
+      "area": "scripts",
+      "vendored": false,
+      "lines": 25,
+      "code": 23,
+      "comment": 1,
+      "blank": 1,
+      "findings": {}
+    },
+    {
+      "path": "scripts/quality/quality.mjs",
+      "area": "scripts",
+      "vendored": false,
+      "lines": 184,
+      "code": 165,
+      "comment": 4,
+      "blank": 15,
+      "findings": {}
+    },
+    {
+      "path": "scripts/quality/record.mjs",
+      "area": "scripts",
+      "vendored": false,
+      "lines": 79,
+      "code": 66,
+      "comment": 7,
+      "blank": 6,
+      "findings": {}
+    },
+    {
+      "path": "scripts/quality/stats.mjs",
+      "area": "scripts",
+      "vendored": false,
+      "lines": 49,
+      "code": 40,
+      "comment": 3,
+      "blank": 6,
+      "findings": {}
+    },
+    {
+      "path": "scripts/scan-image.sh",
+      "area": "scripts",
+      "vendored": false,
+      "lines": 29,
+      "code": 26,
+      "blank": 3,
+      "findings": {}
+    },
+    {
+      "path": "scripts/screenshots.mjs",
+      "area": "scripts",
+      "vendored": false,
+      "lines": 90,
+      "code": 85,
+      "comment": 2,
+      "blank": 3,
+      "findings": {}
+    },
+    {
+      "path": "scripts/update-dockerhub-page.mjs",
+      "area": "scripts",
+      "vendored": false,
+      "lines": 79,
+      "code": 72,
+      "comment": 1,
+      "blank": 6,
+      "findings": {}
+    },
+    {
+      "path": "src/Bookmarks.tsx",
+      "area": "src",
+      "vendored": false,
+      "lines": 229,
+      "code": 212,
+      "comment": 2,
+      "blank": 15,
+      "functionLines": {
+        "count": 46,
+        "total": 320,
+        "mean": 6.96,
+        "p90": 14,
+        "max": 54
+      },
+      "complexity": {
+        "count": 46,
+        "total": 95,
+        "mean": 2.07,
+        "p90": 4,
+        "max": 7
+      },
+      "cognitive": {
+        "count": 18,
+        "total": 37,
+        "mean": 2.06,
+        "p90": 3,
+        "max": 5
+      },
+      "findings": {},
+      "imports": [
+        "src/OverflowTooltip.tsx",
+        "src/Tip.tsx",
+        "src/client.ts",
+        "src/components/evangelion/sfx.ts",
+        "src/model.ts"
+      ]
+    },
+    {
+      "path": "src/Dialog.tsx",
+      "area": "src",
+      "vendored": false,
+      "lines": 43,
+      "code": 38,
+      "comment": 2,
+      "blank": 3,
+      "functionLines": {
+        "count": 7,
+        "total": 45,
+        "mean": 6.43,
+        "p90": 21,
+        "max": 21
+      },
+      "complexity": {
+        "count": 7,
+        "total": 18,
+        "mean": 2.57,
+        "p90": 5,
+        "max": 5
+      },
+      "cognitive": {
+        "count": 3,
+        "total": 4,
+        "mean": 1.33,
+        "p90": 2,
+        "max": 2
+      },
+      "findings": {},
+      "imports": [
+        "src/Tip.tsx"
+      ]
+    },
+    {
+      "path": "src/FileDialogs.tsx",
+      "area": "src",
+      "vendored": false,
+      "lines": 116,
+      "code": 107,
+      "comment": 1,
+      "blank": 8,
+      "functionLines": {
+        "count": 26,
+        "total": 153,
+        "mean": 5.88,
+        "p90": 14,
+        "max": 24
+      },
+      "complexity": {
+        "count": 26,
+        "total": 37,
+        "mean": 1.42,
+        "p90": 2,
+        "max": 6
+      },
+      "cognitive": {
+        "count": 5,
+        "total": 7,
+        "mean": 1.4,
+        "p90": 2,
+        "max": 2
+      },
+      "findings": {},
+      "imports": [
+        "src/Dialog.tsx",
+        "src/PreflightSummary.tsx",
+        "src/client.ts",
+        "src/controls.tsx",
+        "src/modal.ts",
+        "src/model.ts"
+      ]
+    },
+    {
+      "path": "src/Help.tsx",
+      "area": "src",
+      "vendored": false,
+      "lines": 43,
+      "code": 39,
+      "comment": 0,
+      "blank": 4,
+      "functionLines": {
+        "count": 4,
+        "total": 35,
+        "mean": 8.75,
+        "p90": 12,
+        "max": 12
+      },
+      "complexity": {
+        "count": 4,
+        "total": 6,
+        "mean": 1.5,
+        "p90": 3,
+        "max": 3
+      },
+      "cognitive": {
+        "count": 1,
+        "total": 1,
+        "mean": 1,
+        "p90": 1,
+        "max": 1
+      },
+      "findings": {},
+      "imports": []
+    },
+    {
+      "path": "src/JobDialogs.tsx",
+      "area": "src",
+      "vendored": false,
+      "lines": 63,
+      "code": 56,
+      "comment": 0,
+      "blank": 7,
+      "complexity": {
+        "count": 31,
+        "total": 34,
+        "mean": 1.1,
+        "p90": 1,
+        "max": 2
+      },
+      "functionLines": {
+        "count": 31,
+        "total": 75,
+        "mean": 2.42,
+        "p90": 9,
+        "max": 9
+      },
+      "cognitive": {
+        "count": 1,
+        "total": 1,
+        "mean": 1,
+        "p90": 1,
+        "max": 1
+      },
+      "findings": {},
+      "imports": [
+        "src/Dialog.tsx",
+        "src/Monitor.tsx",
+        "src/client.ts",
+        "src/modal.ts",
+        "src/model.ts"
+      ]
+    },
+    {
+      "path": "src/ModalDialog.tsx",
+      "area": "src",
+      "vendored": false,
+      "lines": 43,
+      "code": 38,
+      "comment": 1,
+      "blank": 4,
+      "functionLines": {
+        "count": 6,
+        "total": 17,
+        "mean": 2.83,
+        "p90": 7,
+        "max": 7
+      },
+      "complexity": {
+        "count": 6,
+        "total": 7,
+        "mean": 1.17,
+        "p90": 2,
+        "max": 2
+      },
+      "cognitive": {
+        "count": 1,
+        "total": 1,
+        "mean": 1,
+        "p90": 1,
+        "max": 1
+      },
+      "findings": {},
+      "imports": [
+        "src/Dialog.tsx",
+        "src/FileDialogs.tsx",
+        "src/Help.tsx",
+        "src/JobDialogs.tsx",
+        "src/Settings.tsx",
+        "src/client.ts",
+        "src/modal.ts",
+        "src/model.ts"
+      ]
+    },
+    {
+      "path": "src/Monitor.tsx",
+      "area": "src",
+      "vendored": false,
+      "lines": 340,
+      "code": 301,
+      "comment": 14,
+      "blank": 25,
+      "functionLines": {
+        "count": 68,
+        "total": 388,
+        "mean": 5.71,
+        "p90": 17,
+        "max": 37
+      },
+      "complexity": {
+        "count": 68,
+        "total": 152,
+        "mean": 2.24,
+        "p90": 6,
+        "max": 9
+      },
+      "cognitive": {
+        "count": 25,
+        "total": 44,
+        "mean": 1.76,
+        "p90": 3,
+        "max": 8
+      },
+      "findings": {
+        "react-hooks/exhaustive-deps": 1
+      },
+      "imports": [
+        "src/OverflowTooltip.tsx",
+        "src/client.ts",
+        "src/components/evangelion/progress.tsx",
+        "src/controls.tsx",
+        "src/model.ts"
+      ]
+    },
+    {
+      "path": "src/OverflowTooltip.tsx",
+      "area": "src",
+      "vendored": false,
+      "lines": 25,
+      "code": 23,
+      "comment": 0,
+      "blank": 2,
+      "functionLines": {
+        "count": 7,
+        "total": 30,
+        "mean": 4.29,
+        "p90": 15,
+        "max": 15
+      },
+      "complexity": {
+        "count": 7,
+        "total": 17,
+        "mean": 2.43,
+        "p90": 5,
+        "max": 5
+      },
+      "cognitive": {
+        "count": 3,
+        "total": 6,
+        "mean": 2,
+        "p90": 2,
+        "max": 2
+      },
+      "findings": {},
+      "imports": []
+    },
+    {
+      "path": "src/Pane.tsx",
+      "area": "src",
+      "vendored": false,
+      "lines": 292,
+      "code": 268,
+      "comment": 5,
+      "blank": 19,
+      "functionLines": {
+        "count": 70,
+        "total": 367,
+        "mean": 5.24,
+        "p90": 14,
+        "max": 39
+      },
+      "complexity": {
+        "count": 70,
+        "total": 155,
+        "mean": 2.21,
+        "p90": 5,
+        "max": 10
+      },
+      "cognitive": {
+        "count": 30,
+        "total": 56,
+        "mean": 1.87,
+        "p90": 3,
+        "max": 5
+      },
+      "findings": {
+        "react-hooks/exhaustive-deps": 1
+      },
+      "imports": [
+        "src/OverflowTooltip.tsx",
+        "src/Tip.tsx",
+        "src/client.ts",
+        "src/controls.tsx",
+        "src/explorerState.ts",
+        "src/model.ts",
+        "src/virtualRows.ts"
+      ]
+    },
+    {
+      "path": "src/PreflightSummary.tsx",
+      "area": "src",
+      "vendored": false,
+      "lines": 36,
+      "code": 34,
+      "comment": 0,
+      "blank": 2,
+      "cognitive": {
+        "count": 4,
+        "total": 6,
+        "mean": 1.5,
+        "p90": 3,
+        "max": 3
+      },
+      "complexity": {
+        "count": 7,
+        "total": 17,
+        "mean": 2.43,
+        "p90": 8,
+        "max": 8
+      },
+      "functionLines": {
+        "count": 7,
+        "total": 41,
+        "mean": 5.86,
+        "p90": 29,
+        "max": 29
+      },
+      "findings": {},
+      "imports": [
+        "src/client.ts",
+        "src/components/evangelion/progress.tsx",
+        "src/model.ts"
+      ]
+    },
+    {
+      "path": "src/Settings.tsx",
+      "area": "src",
+      "vendored": false,
+      "lines": 92,
+      "code": 88,
+      "comment": 1,
+      "blank": 3,
+      "complexity": {
+        "count": 13,
+        "total": 26,
+        "mean": 2,
+        "p90": 3,
+        "max": 8
+      },
+      "cognitive": {
+        "count": 5,
+        "total": 12,
+        "mean": 2.4,
+        "p90": 7,
+        "max": 7
+      },
+      "functionLines": {
+        "count": 13,
+        "total": 106,
+        "mean": 8.15,
+        "p90": 23,
+        "max": 47
+      },
+      "findings": {},
+      "imports": [
+        "src/Tip.tsx",
+        "src/controls.tsx",
+        "src/model.ts"
+      ]
+    },
+    {
+      "path": "src/Tip.tsx",
+      "area": "src",
+      "vendored": false,
+      "lines": 29,
+      "code": 21,
+      "comment": 3,
+      "blank": 5,
+      "functionLines": {
+        "count": 5,
+        "total": 19,
+        "mean": 3.8,
+        "p90": 11,
+        "max": 11
+      },
+      "complexity": {
+        "count": 5,
+        "total": 6,
+        "mean": 1.2,
+        "p90": 2,
+        "max": 2
+      },
+      "findings": {},
+      "imports": []
+    },
+    {
+      "path": "src/client.ts",
+      "area": "src",
+      "vendored": false,
+      "lines": 110,
+      "code": 99,
+      "comment": 3,
+      "blank": 8,
+      "functionLines": {
+        "count": 24,
+        "total": 158,
+        "mean": 6.58,
+        "p90": 14,
+        "max": 31
+      },
+      "complexity": {
+        "count": 24,
+        "total": 51,
+        "mean": 2.13,
+        "p90": 6,
+        "max": 6
+      },
+      "cognitive": {
+        "count": 8,
+        "total": 23,
+        "mean": 2.88,
+        "p90": 6,
+        "max": 6
+      },
+      "findings": {},
+      "imports": [
+        "src/components/evangelion/sfx.ts",
+        "src/model.ts"
+      ]
+    },
+    {
+      "path": "src/components/evangelion/fonts.ts",
+      "area": "src",
+      "vendored": true,
+      "lines": 7,
+      "code": 6,
+      "comment": 0,
+      "blank": 1,
+      "findings": {},
+      "imports": []
+    },
+    {
+      "path": "src/components/evangelion/post-sync.ts",
+      "area": "src",
+      "vendored": true,
+      "lines": 77,
+      "code": 53,
+      "comment": 15,
+      "blank": 9,
+      "functionLines": {
+        "count": 13,
+        "total": 63,
+        "mean": 4.85,
+        "p90": 11,
+        "max": 12
+      },
+      "complexity": {
+        "count": 13,
+        "total": 19,
+        "mean": 1.46,
+        "p90": 3,
+        "max": 3
+      },
+      "cognitive": {
+        "count": 3,
+        "total": 5,
+        "mean": 1.67,
+        "p90": 2,
+        "max": 2
+      },
+      "findings": {},
+      "imports": []
+    },
+    {
+      "path": "src/components/evangelion/progress.tsx",
+      "area": "src",
+      "vendored": true,
+      "lines": 113,
+      "code": 94,
+      "comment": 11,
+      "blank": 8,
+      "functionLines": {
+        "count": 5,
+        "total": 72,
+        "mean": 14.4,
+        "p90": 51,
+        "max": 51
+      },
+      "complexity": {
+        "count": 5,
+        "total": 31,
+        "mean": 6.2,
+        "p90": 20,
+        "max": 20
+      },
+      "cognitive": {
+        "count": 4,
+        "total": 16,
+        "mean": 4,
+        "p90": 12,
+        "max": 12
+      },
+      "findings": {
+        "complexity": 10
+      },
+      "imports": [
+        "src/components/evangelion/styles/evangelion-meter.css"
+      ]
+    },
+    {
+      "path": "src/components/evangelion/sfx.ts",
+      "area": "src",
+      "vendored": true,
+      "lines": 78,
+      "code": 66,
+      "comment": 6,
+      "blank": 6,
+      "functionLines": {
+        "count": 2,
+        "total": 67,
+        "mean": 33.5,
+        "p90": 64,
+        "max": 64
+      },
+      "complexity": {
+        "count": 2,
+        "total": 14,
+        "mean": 7,
+        "p90": 13,
+        "max": 13
+      },
+      "cognitive": {
+        "count": 1,
+        "total": 10,
+        "mean": 10,
+        "p90": 10,
+        "max": 10
+      },
+      "findings": {
+        "complexity": 3
+      },
+      "imports": []
+    },
+    {
+      "path": "src/components/evangelion/shell.tsx",
+      "area": "src",
+      "vendored": true,
+      "lines": 40,
+      "code": 30,
+      "comment": 9,
+      "blank": 1,
+      "functionLines": {
+        "count": 1,
+        "total": 26,
+        "mean": 26,
+        "p90": 26,
+        "max": 26
+      },
+      "complexity": {
+        "count": 1,
+        "total": 8,
+        "mean": 8,
+        "p90": 8,
+        "max": 8
+      },
+      "cognitive": {
+        "count": 1,
+        "total": 4,
+        "mean": 4,
+        "p90": 4,
+        "max": 4
+      },
+      "findings": {},
+      "imports": [
+        "src/components/evangelion/fonts.ts",
+        "src/components/evangelion/styles/index.ts",
+        "src/components/evangelion/theme.tsx"
+      ]
+    },
+    {
+      "path": "src/components/evangelion/styles/evangelion-meter.css",
+      "area": "src",
+      "vendored": true,
+      "lines": 148,
+      "code": 139,
+      "blank": 9,
+      "findings": {},
+      "imports": []
+    },
+    {
+      "path": "src/components/evangelion/styles/evangelion-themes.css",
+      "area": "src",
+      "vendored": true,
+      "lines": 984,
+      "code": 947,
+      "blank": 37,
+      "findings": {},
+      "imports": []
+    },
+    {
+      "path": "src/components/evangelion/styles/evangelion.css",
+      "area": "src",
+      "vendored": true,
+      "lines": 833,
+      "code": 789,
+      "blank": 44,
+      "findings": {},
+      "imports": []
+    },
+    {
+      "path": "src/components/evangelion/styles/index.ts",
+      "area": "src",
+      "vendored": true,
+      "lines": 7,
+      "code": 2,
+      "comment": 5,
+      "blank": 0,
+      "findings": {},
+      "imports": [
+        "src/components/evangelion/styles/evangelion-themes.css",
+        "src/components/evangelion/styles/evangelion.css"
+      ]
+    },
+    {
+      "path": "src/components/evangelion/theme.tsx",
+      "area": "src",
+      "vendored": true,
+      "lines": 236,
+      "code": 175,
+      "comment": 41,
+      "blank": 20,
+      "complexity": {
+        "count": 9,
+        "total": 14,
+        "mean": 1.56,
+        "p90": 3,
+        "max": 3
+      },
+      "functionLines": {
+        "count": 9,
+        "total": 41,
+        "mean": 4.56,
+        "p90": 28,
+        "max": 28
+      },
+      "cognitive": {
+        "count": 1,
+        "total": 1,
+        "mean": 1,
+        "p90": 1,
+        "max": 1
+      },
+      "findings": {},
+      "imports": []
+    },
+    {
+      "path": "src/config.ts",
+      "area": "src",
+      "vendored": false,
+      "lines": 56,
+      "code": 48,
+      "comment": 1,
+      "blank": 7,
+      "functionLines": {
+        "count": 5,
+        "total": 37,
+        "mean": 7.4,
+        "p90": 18,
+        "max": 18
+      },
+      "complexity": {
+        "count": 5,
+        "total": 15,
+        "mean": 3,
+        "p90": 10,
+        "max": 10
+      },
+      "cognitive": {
+        "count": 2,
+        "total": 10,
+        "mean": 5,
+        "p90": 9,
+        "max": 9
+      },
+      "findings": {},
+      "imports": [
+        "src/model.ts"
+      ],
+      "coverage": {
+        "lines": 100,
+        "branches": 87.5
+      }
+    },
+    {
+      "path": "src/controls.tsx",
+      "area": "src",
+      "vendored": false,
+      "lines": 61,
+      "code": 54,
+      "comment": 1,
+      "blank": 6,
+      "functionLines": {
+        "count": 9,
+        "total": 51,
+        "mean": 5.67,
+        "p90": 14,
+        "max": 14
+      },
+      "complexity": {
+        "count": 9,
+        "total": 12,
+        "mean": 1.33,
+        "p90": 2,
+        "max": 2
+      },
+      "cognitive": {
+        "count": 2,
+        "total": 2,
+        "mean": 1,
+        "p90": 1,
+        "max": 1
+      },
+      "findings": {},
+      "imports": []
+    },
+    {
+      "path": "src/explorerState.ts",
+      "area": "src",
+      "vendored": false,
+      "lines": 69,
+      "code": 63,
+      "comment": 0,
+      "blank": 6,
+      "functionLines": {
+        "count": 7,
+        "total": 85,
+        "mean": 12.14,
+        "p90": 35,
+        "max": 35
+      },
+      "complexity": {
+        "count": 7,
+        "total": 17,
+        "mean": 2.43,
+        "p90": 7,
+        "max": 7
+      },
+      "cognitive": {
+        "count": 3,
+        "total": 9,
+        "mean": 3,
+        "p90": 6,
+        "max": 6
+      },
+      "findings": {},
+      "imports": [
+        "src/model.ts"
+      ]
+    },
+    {
+      "path": "src/jobs.ts",
+      "area": "src",
+      "vendored": false,
+      "lines": 186,
+      "code": 164,
+      "comment": 9,
+      "blank": 13,
+      "functionLines": {
+        "count": 34,
+        "total": 186,
+        "mean": 5.47,
+        "p90": 15,
+        "max": 28
+      },
+      "complexity": {
+        "count": 34,
+        "total": 81,
+        "mean": 2.38,
+        "p90": 6,
+        "max": 9
+      },
+      "cognitive": {
+        "count": 15,
+        "total": 40,
+        "mean": 2.67,
+        "p90": 8,
+        "max": 9
+      },
+      "findings": {},
+      "imports": [
+        "src/config.ts",
+        "src/model.ts",
+        "src/rclone.ts"
+      ],
+      "coverage": {
+        "lines": 92.47,
+        "branches": 95.6
+      }
+    },
+    {
+      "path": "src/main.tsx",
+      "area": "src",
+      "vendored": false,
+      "lines": 217,
+      "code": 200,
+      "comment": 4,
+      "blank": 13,
+      "functionLines": {
+        "count": 50,
+        "total": 285,
+        "mean": 5.7,
+        "p90": 12,
+        "max": 42
+      },
+      "complexity": {
+        "count": 50,
+        "total": 101,
+        "mean": 2.02,
+        "p90": 4,
+        "max": 9
+      },
+      "cognitive": {
+        "count": 17,
+        "total": 30,
+        "mean": 1.76,
+        "p90": 3,
+        "max": 4
+      },
+      "findings": {},
+      "imports": [
+        "src/Bookmarks.tsx",
+        "src/ModalDialog.tsx",
+        "src/Monitor.tsx",
+        "src/Pane.tsx",
+        "src/Tip.tsx",
+        "src/client.ts",
+        "src/components/evangelion/sfx.ts",
+        "src/components/evangelion/shell.tsx",
+        "src/explorerState.ts",
+        "src/modal.ts",
+        "src/model.ts",
+        "src/shortcuts.ts",
+        "src/style.css"
+      ]
+    },
+    {
+      "path": "src/modal.ts",
+      "area": "src",
+      "vendored": false,
+      "lines": 55,
+      "code": 46,
+      "comment": 5,
+      "blank": 4,
+      "functionLines": {
+        "count": 1,
+        "total": 2,
+        "mean": 2,
+        "p90": 2,
+        "max": 2
+      },
+      "cognitive": {
+        "count": 1,
+        "total": 1,
+        "mean": 1,
+        "p90": 1,
+        "max": 1
+      },
+      "complexity": {
+        "count": 1,
+        "total": 2,
+        "mean": 2,
+        "p90": 2,
+        "max": 2
+      },
+      "findings": {},
+      "imports": [
+        "src/client.ts",
+        "src/model.ts"
+      ]
+    },
+    {
+      "path": "src/model.ts",
+      "area": "src",
+      "vendored": false,
+      "lines": 155,
+      "code": 144,
+      "comment": 3,
+      "blank": 8,
+      "complexity": {
+        "count": 23,
+        "total": 45,
+        "mean": 1.96,
+        "p90": 2,
+        "max": 6
+      },
+      "cognitive": {
+        "count": 7,
+        "total": 12,
+        "mean": 1.71,
+        "p90": 4,
+        "max": 4
+      },
+      "functionLines": {
+        "count": 23,
+        "total": 51,
+        "mean": 2.22,
+        "p90": 5,
+        "max": 13
+      },
+      "findings": {},
+      "imports": [],
+      "coverage": {
+        "lines": 99.35,
+        "branches": 95.12
+      }
+    },
+    {
+      "path": "src/preflight.ts",
+      "area": "src",
+      "vendored": false,
+      "lines": 122,
+      "code": 104,
+      "comment": 5,
+      "blank": 13,
+      "complexity": {
+        "count": 21,
+        "total": 59,
+        "mean": 2.81,
+        "p90": 6,
+        "max": 10
+      },
+      "functionLines": {
+        "count": 21,
+        "total": 113,
+        "mean": 5.38,
+        "p90": 13,
+        "max": 16
+      },
+      "cognitive": {
+        "count": 10,
+        "total": 32,
+        "mean": 3.2,
+        "p90": 5,
+        "max": 10
+      },
+      "findings": {},
+      "imports": [
+        "src/config.ts",
+        "src/model.ts",
+        "src/rclone.ts"
+      ],
+      "coverage": {
+        "lines": 98.36,
+        "branches": 88.89
+      }
+    },
+    {
+      "path": "src/rclone.ts",
+      "area": "src",
+      "vendored": false,
+      "lines": 337,
+      "code": 288,
+      "comment": 20,
+      "blank": 29,
+      "functionLines": {
+        "count": 52,
+        "total": 361,
+        "mean": 6.94,
+        "p90": 16,
+        "max": 25
+      },
+      "complexity": {
+        "count": 52,
+        "total": 138,
+        "mean": 2.65,
+        "p90": 6,
+        "max": 9
+      },
+      "cognitive": {
+        "count": 22,
+        "total": 83,
+        "mean": 3.77,
+        "p90": 8,
+        "max": 10
+      },
+      "findings": {},
+      "imports": [
+        "src/model.ts"
+      ],
+      "coverage": {
+        "lines": 94.96,
+        "branches": 88.46
+      }
+    },
+    {
+      "path": "src/server.ts",
+      "area": "src",
+      "vendored": false,
+      "lines": 158,
+      "code": 153,
+      "comment": 1,
+      "blank": 4,
+      "functionLines": {
+        "count": 34,
+        "total": 146,
+        "mean": 4.29,
+        "p90": 8,
+        "max": 18
+      },
+      "cognitive": {
+        "count": 11,
+        "total": 24,
+        "mean": 2.18,
+        "p90": 4,
+        "max": 6
+      },
+      "complexity": {
+        "count": 34,
+        "total": 55,
+        "mean": 1.62,
+        "p90": 3,
+        "max": 6
+      },
+      "findings": {},
+      "imports": [
+        "src/config.ts",
+        "src/jobs.ts",
+        "src/model.ts",
+        "src/preflight.ts",
+        "src/rclone.ts"
+      ],
+      "coverage": {
+        "lines": 91.77,
+        "branches": 86.44
+      }
+    },
+    {
+      "path": "src/shortcuts.ts",
+      "area": "src",
+      "vendored": false,
+      "lines": 81,
+      "code": 71,
+      "comment": 2,
+      "blank": 8,
+      "functionLines": {
+        "count": 23,
+        "total": 96,
+        "mean": 4.17,
+        "p90": 11,
+        "max": 17
+      },
+      "complexity": {
+        "count": 23,
+        "total": 46,
+        "mean": 2,
+        "p90": 3,
+        "max": 7
+      },
+      "cognitive": {
+        "count": 8,
+        "total": 15,
+        "mean": 1.88,
+        "p90": 5,
+        "max": 5
+      },
+      "findings": {},
+      "imports": [
+        "src/Pane.tsx",
+        "src/modal.ts",
+        "src/model.ts"
+      ]
+    },
+    {
+      "path": "src/style.css",
+      "area": "src",
+      "vendored": false,
+      "lines": 387,
+      "code": 387,
+      "blank": 0,
+      "findings": {},
+      "imports": []
+    },
+    {
+      "path": "src/virtualRows.ts",
+      "area": "src",
+      "vendored": false,
+      "lines": 50,
+      "code": 43,
+      "comment": 4,
+      "blank": 3,
+      "functionLines": {
+        "count": 7,
+        "total": 79,
+        "mean": 11.29,
+        "p90": 43,
+        "max": 43
+      },
+      "complexity": {
+        "count": 7,
+        "total": 18,
+        "mean": 2.57,
+        "p90": 5,
+        "max": 5
+      },
+      "cognitive": {
+        "count": 4,
+        "total": 8,
+        "mean": 2,
+        "p90": 4,
+        "max": 4
+      },
+      "findings": {},
+      "imports": []
+    },
+    {
+      "path": "tests/dockerhub-page.test.ts",
+      "area": "tests",
+      "vendored": false,
+      "lines": 32,
+      "code": 27,
+      "comment": 0,
+      "blank": 5,
+      "findings": {}
+    },
+    {
+      "path": "tests/explorer.spec.ts",
+      "area": "tests",
+      "vendored": false,
+      "lines": 1217,
+      "code": 1159,
+      "comment": 7,
+      "blank": 51,
+      "findings": {}
+    },
+    {
+      "path": "tests/harness.ts",
+      "area": "tests",
+      "vendored": false,
+      "lines": 125,
+      "code": 116,
+      "comment": 5,
+      "blank": 4,
+      "findings": {}
+    },
+    {
+      "path": "tests/lifecycle.test.ts",
+      "area": "tests",
+      "vendored": false,
+      "lines": 298,
+      "code": 276,
+      "comment": 0,
+      "blank": 22,
+      "findings": {}
+    },
+    {
+      "path": "tests/quality.test.ts",
+      "area": "tests",
+      "vendored": false,
+      "lines": 46,
+      "code": 40,
+      "comment": 0,
+      "blank": 6,
+      "findings": {}
+    },
+    {
+      "path": "tests/release-notes.test.ts",
+      "area": "tests",
+      "vendored": false,
+      "lines": 60,
+      "code": 53,
+      "comment": 0,
+      "blank": 7,
+      "findings": {}
+    },
+    {
+      "path": "tests/server.test.ts",
+      "area": "tests",
+      "vendored": false,
+      "lines": 161,
+      "code": 152,
+      "comment": 0,
+      "blank": 9,
+      "findings": {}
+    }
+  ]
+}
