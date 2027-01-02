@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type DragEvent, type ReactNode } from "react";
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type DragEvent, type MouseEvent, type ReactNode, type UIEvent } from "react";
 import {
   ArrowDown, ArrowUp, ArrowUpLeft, Check, ChevronRight, ChevronsUp,
   File, FileArchive, FileCode2, FileImage, FileMusic, FileText, Film, Folder,
@@ -14,20 +14,22 @@ import { api, bytes } from "./client";
 import type { PaneView } from "./explorerState";
 
 const collator = new Intl.Collator(undefined, { numeric: true, sensitivity: "base" });
-export function usePane(remote: string, hidden: boolean, revision: number, startup: string, saved?: PaneView) {
-  const [place, setPlace] = useState(saved?.place ?? { remote, path: "" });
+type Sort = PaneView["sort"];
+
+function sortRows(files: Entry[], { column, sign }: Sort) {
+  return files.sort((a, b) => {
+    const order = column === "size" ? a.size - b.size : collator.compare(a[column], b[column]);
+    return Number(b.dir) - Number(a.dir) || order * sign || collator.compare(a.name, b.name);
+  });
+}
+
+// The folder's files, and which of them are marked.
+function useListing(place: Place, revision: number, initialMarks: string[]) {
   const [files, setFiles] = useState<Entry[]>([]);
   const [error, setError] = useState("");
   const [loading, setLoading] = useState(true);
-  const [cursor, point] = useState<number | string>(saved?.cursor || 0);
-  const [marked, mark] = useState<string[]>(saved?.marked ?? []);
-  const [filter, filterBy] = useState(saved?.filter ?? "");
-  const [sort, setSort] = useState<PaneView["sort"]>(saved?.sort ?? { column: "name", sign: 1 });
+  const [marked, mark] = useState<string[]>(initialMarks);
   const [version, bump] = useState(0);
-  const [steps, step] = useState(0);
-  const list = useRef<HTMLDivElement>(null);
-  const search = useRef<HTMLInputElement>(null);
-  const scrollTop = useRef(saved?.scrollTop ?? 0);
   useEffect(() => {
     if (!place.remote) { setLoading(false); return; }
     let live = true;
@@ -43,18 +45,39 @@ export function usePane(remote: string, hidden: boolean, revision: number, start
     }).finally(() => { if (live) setLoading(false); });
     return () => { live = false; };
   }, [place, revision, version]);
-  const rows = useMemo(() => {
-    const { column, sign } = sort;
-    return files.filter(f => (hidden || !f.name.startsWith(".")) &&
-      f.name.toLowerCase().includes(filter.toLowerCase())).sort((a, b) => {
-      const order = column === "size" ? a.size - b.size : collator.compare(a[column], b[column]);
-      return Number(b.dir) - Number(a.dir) || order * sign || collator.compare(a.name, b.name);
-    });
-  }, [files, sort, hidden, filter]);
+  return {
+    files, error, loading, marked, mark,
+    clear: () => { setFiles([]); setLoading(true); mark([]); },
+    refresh: () => bump(n => n + 1),
+  };
+}
+
+// The cursor is a path, or a row number while there is no path to follow.
+function locate(rows: Entry[], cursor: number | string) {
   const index = Math.max(0, typeof cursor === "string"
     ? rows.findIndex(f => f.path === cursor) : Math.min(cursor, rows.length - 1));
-  const current = rows[index];
-  const cursorPath = current?.path ?? (typeof cursor === "string" ? cursor : "");
+  const current: Entry | undefined = rows[index];
+  return { index, current, path: current?.path ?? (typeof cursor === "string" ? cursor : "") };
+}
+
+const initialView = (remote: string): Omit<PaneView, "startup"> => ({
+  place: { remote, path: "" }, cursor: "", marked: [], filter: "", sort: { column: "name", sign: 1 }, scrollTop: 0,
+});
+
+export function usePane(remote: string, hidden: boolean, revision: number, startup: string, saved?: PaneView) {
+  const [initial] = useState(saved ?? initialView(remote));
+  const [place, setPlace] = useState(initial.place);
+  const [cursor, point] = useState<number | string>(initial.cursor || 0);
+  const [filter, filterBy] = useState(initial.filter);
+  const [sort, setSort] = useState(initial.sort);
+  const [steps, step] = useState(0);
+  const list = useRef<HTMLDivElement>(null);
+  const search = useRef<HTMLInputElement>(null);
+  const scrollTop = useRef(initial.scrollTop);
+  const { files, error, loading, marked, mark, clear, refresh } = useListing(place, revision, initial.marked);
+  const rows = useMemo(() => sortRows(files.filter(f => (hidden || !f.name.startsWith(".")) &&
+    f.name.toLowerCase().includes(filter.toLowerCase())), sort), [files, sort, hidden, filter]);
+  const { index, current, path: cursorPath } = locate(rows, cursor);
   const snapshot = useCallback(() => ({
     startup, place, marked, filter, sort, cursor: cursorPath, scrollTop: scrollTop.current,
   }), [startup, place, marked, filter, sort, cursorPath]);
@@ -66,7 +89,7 @@ export function usePane(remote: string, hidden: boolean, revision: number, start
     const parent = nextRemote === place.remote && place.path.startsWith(prefix) && place.path.length > prefix.length;
     point(parent ? prefix + place.path.slice(prefix.length).split("/")[0] : 0);
     scrollTop.current = 0;
-    setFiles([]); setLoading(true); mark([]); filterBy("");
+    clear(); filterBy("");
     setPlace({ remote: nextRemote, path });
   }
   function toggle(file: Entry) {
@@ -76,28 +99,31 @@ export function usePane(remote: string, hidden: boolean, revision: number, start
     place, rows, current, sources, selected, marks, toggle, mark, index, point, steps,
     // Scrolls to the cursor even if it was already on that row.
     moveTo: (row: number) => { point(row); step(n => n + 1); },
-    filter, filterBy, sort, setSort, loading, error, list, search, go, snapshot, scrollTop,
+    filter, filterBy, sort, setSort, loading, error, list, search, go, snapshot, scrollTop, refresh,
     up: () => go(place.path.split("/").slice(0, -1).join("/")),
-    refresh: () => bump(n => n + 1),
   };
 }
+export type PaneState = ReturnType<typeof usePane>;
+
+const fileIcons: [RegExp, ReactNode][] = [
+  [/^(zip|tar|gz|7z|rar|xz)$/, <FileArchive className="mint" />],
+  [/^(jpg|png|webp|svg|jpeg|heic|gif)$/, <FileImage className="blue" />],
+  [/^(mp3|flac|wav|ogg)$/, <FileMusic className="mint" />],
+  [/^(mp4|avi|mov|mkv)$/, <Film className="blue" />],
+  [/^(tsx?|jsx?|json|html|css|py|mjs|yaml)$/, <FileCode2 className="mint" />],
+  [/^(txt|md|pdf|docx?)$/, <FileText />],
+];
 
 function FileIcon({ item }: { item: Entry }) {
   if (item.dir) return <Folder className="folder" fill="currentColor" />;
-  const ext = item.name.split(".").pop()?.toLowerCase();
-  if (ext && /^(zip|tar|gz|7z|rar|xz)$/.test(ext)) return <FileArchive className="mint" />;
-  if (ext && /^(jpg|png|webp|svg|jpeg|heic|gif)$/.test(ext)) return <FileImage className="blue" />;
-  if (ext && /^(mp3|flac|wav|ogg)$/.test(ext)) return <FileMusic className="mint" />;
-  if (ext && /^(mp4|avi|mov|mkv)$/.test(ext)) return <Film className="blue" />;
-  if (ext && /^(tsx?|jsx?|json|html|css|py|mjs|yaml)$/.test(ext)) return <FileCode2 className="mint" />;
-  if (ext && /^(txt|md|pdf|docx?)$/.test(ext)) return <FileText />;
-  return <File />;
+  const ext = item.name.split(".").pop()!.toLowerCase();
+  return fileIcons.find(([pattern]) => pattern.test(ext))?.[1] ?? <File />;
 }
 
 interface PaneProps {
   children: ReactNode;
   saveScroll: () => void;
-  pane: ReturnType<typeof usePane>;
+  pane: PaneState;
   label: string;
   active: boolean;
   activate: () => void;
@@ -108,14 +134,98 @@ interface PaneProps {
   drag: (items: Source[]) => void;
 }
 
-export function Pane({ pane: p, label, active, activate, remotes, mobile, open, drag, drop, children, saveScroll }: PaneProps) {
-  const [over, setOver] = useState(false);
-  const tooltip = useOverflowTooltip();
+function PaneHeader({ pane: p, label, remotes }: { pane: PaneState; label: string; remotes: string[] }) {
+  return <header className="remote">
+    <strong>{label}</strong>
+    <EvaSelect label={`Remote ${label}`} value={p.place.remote} change={remote => p.go("", remote)}
+      options={remotes.map(r => ({ value: r, label: `${r}:` }))} />
+    <IconButton tip="Parent directory (Backspace)" disabled={!p.place.path} onClick={p.up}><ChevronsUp /></IconButton>
+    <IconButton tip="Refresh (Ctrl+R)" onClick={p.refresh}><RefreshCw className={p.loading ? "spin" : ""} /></IconButton>
+  </header>;
+}
+
+function PathBar({ pane: p, label, children }: { pane: PaneState; label: string; children: ReactNode }) {
   const crumbs = useRef<HTMLDivElement>(null);
   useLayoutEffect(() => {
     if (crumbs.current) crumbs.current.scrollLeft = crumbs.current.scrollWidth;
   }, [p.place]);
-  const view = useVirtualRows(p.list, p.rows.length);
+  const parts = p.place.path.split("/").filter(Boolean);
+  return <div className="path">
+    <IconButton tip="Root" onClick={() => p.go("")}><FolderOpen /> /</IconButton>
+    <div className="crumbs" ref={crumbs} onWheel={e => {
+      if (!e.deltaX && !e.shiftKey && !e.ctrlKey) e.currentTarget.scrollLeft += e.deltaY;
+    }}>
+      {parts.map((part, i) => <button key={i} onClick={() => p.go(parts.slice(0, i + 1).join("/"))}>{part} /</button>)}
+    </div>
+    {children}
+    <label className="filter"><Search /><input placeholder="Filter" aria-label={`Filter ${label}`} ref={p.search} value={p.filter}
+      onChange={e => { p.filterBy(e.target.value); p.point(0); }}
+      onKeyDown={e => {
+        if (e.key === "Escape") { p.filterBy(""); p.list.current?.focus(); }
+        if (e.key === "Enter") p.list.current?.focus();
+      }} />
+      {p.filter && <IconButton tip="Clear filter" onClick={() => p.filterBy("")}><X /></IconButton>}
+    </label>
+  </div>;
+}
+
+function Columns({ pane: p }: { pane: PaneState }) {
+  const all = p.rows.length > 0 && p.selected.length === p.rows.length;
+  const selectAll = () => p.mark(all ? [] : p.rows.map(f => f.path));
+  return <div className="columns grid">
+    <IconButton tip="Select all" onClick={selectAll}><span className="box">{all && <Check />}</span></IconButton>
+    {(["name", "size", "modified"] as const).map(column =>
+      <button key={column} onClick={() => {
+        p.setSort({ column, sign: column === p.sort.column && p.sort.sign === 1 ? -1 : 1 }); p.point(0);
+      }}>{column}{p.sort.column === column && (p.sort.sign === 1 ? <ArrowUp /> : <ArrowDown />)}</button>)}
+  </div>;
+}
+
+type ListingProps = Pick<PaneProps, "pane" | "mobile" | "open" | "drag">;
+
+function Row({ pane: p, item, index, mobile, open, drag, tooltip }: ListingProps & {
+  item: Entry; index: number; tooltip: ReturnType<typeof useOverflowTooltip>["controller"];
+}) {
+  const marked = p.marks.has(item.path);
+  const classes = ["grid file", index % 2 && "even", marked && "marked", p.index === index && "cursor"];
+  function startDrag(e: DragEvent) {
+    e.dataTransfer.setData("application/x-rcommander", address(item));
+    e.dataTransfer.effectAllowed = "copyMove";
+    drag(marked ? p.selected : [item]);
+    p.point(index);
+    if (!marked) p.mark([item.path]);
+  }
+  function click(e: MouseEvent) {
+    if (e.shiftKey) p.mark(p.rows.slice(Math.min(index, p.index), Math.max(index, p.index) + 1).map(f => f.path));
+    else if (e.ctrlKey || e.metaKey) p.toggle(item);
+    else if (mobile) open(item);
+    p.point(index);
+  }
+  return <div className={classes.filter(Boolean).join(" ")}
+    draggable={!mobile} onDragStart={startDrag} onDragEnd={() => drag([])}>
+    <button aria-label={`Mark ${item.name}`} aria-pressed={marked} tabIndex={-1}
+      onClick={() => { p.point(index); p.toggle(item); }}>
+      <span className="box">{marked && <Check />}</span>
+    </button>
+    <TooltipTrigger className="item" controller={tooltip} payload={item.name} tabIndex={-1}
+      onClick={click} onDoubleClick={() => { if (!mobile) open(item); }}>
+      <FileIcon item={item} /><span data-truncate>{item.name}</span>
+      {mobile && item.dir && <ChevronRight />}
+    </TooltipTrigger>
+    <span>{item.dir ? "<DIR>" : bytes(item.size)}</span>
+    <time dateTime={item.modified}>{item.modified?.slice(0, 16).replace("T", " ")}</time>
+  </div>;
+}
+
+// Explains why there are no rows, if so.
+function ListingMessage({ pane: p }: { pane: PaneState }) {
+  if (p.error) return <div className="message alarm">{p.error}<button className="eu-btn" onClick={p.refresh}>Retry</button></div>;
+  if (p.rows.length) return null;
+  return <div className="message">{p.loading ? "Reading remote…" : p.filter ? "No matches" : "Empty directory"}</div>;
+}
+
+// Restores the scroll position once, then follows the cursor.
+function useCursorScroll(p: PaneState, view: ReturnType<typeof useVirtualRows>) {
   const previousView = useRef<{ place: Place; cursor?: string; steps: number } | undefined>(undefined);
   useLayoutEffect(() => {
     if (p.loading || p.error || !p.list.current) return;
@@ -128,10 +238,41 @@ export function Pane({ pane: p, label, active, activate, remotes, mobile, open, 
       view.reveal(p.index);
     }
   }, [p.loading, p.error, p.place, p.current?.path, p.steps]);
-  const parts = p.place.path.split("/").filter(Boolean);
-  const folders = p.rows.filter(f => f.dir).length;
-  const all = p.rows.length > 0 && p.selected.length === p.rows.length;
-  const selectAll = () => p.mark(all ? [] : p.rows.map(f => f.path));
+}
+
+function Listing({ pane: p, label, mobile, open, drag, saveScroll }: ListingProps & Pick<PaneProps, "label" | "saveScroll">) {
+  const tooltip = useOverflowTooltip();
+  const view = useVirtualRows(p.list, p.rows.length);
+  useCursorScroll(p, view);
+  function scroll(e: UIEvent) {
+    view.update();
+    if (p.error || (p.loading && !p.rows.length) || p.scrollTop.current === e.currentTarget.scrollTop) return;
+    p.scrollTop.current = e.currentTarget.scrollTop;
+    saveScroll();
+  }
+  return <>
+    <div className="listing" ref={p.list} tabIndex={0} aria-label={`Files ${label}`} onScroll={scroll}>
+      {p.place.path && <button className="parent" onClick={p.up}><ArrowUpLeft /> ..</button>}
+      <ListingMessage pane={p} />
+      <div className="rows" ref={view.body} style={view.style}>{p.rows.slice(view.first, view.last).map((item, offset) =>
+        <Row key={item.path} pane={p} item={item} index={view.first + offset} mobile={mobile} open={open} drag={drag}
+          tooltip={tooltip.controller} />)}</div>
+    </div>
+    {tooltip.content}
+  </>;
+}
+
+function Summary({ pane: { rows, selected } }: { pane: PaneState }) {
+  const folders = rows.filter(f => f.dir).length;
+  const files = rows.length - folders;
+  return <footer className="summary">
+    <span>{folders} {folders === 1 ? "dir" : "dirs"} · {files} {files === 1 ? "file" : "files"}</span>
+    <b>{!selected.length ? bytes(rows.reduce((n, f) => n + Math.max(0, f.size), 0)) : `${selected.length} marked`}</b>
+  </footer>;
+}
+
+export function Pane({ pane, label, active, activate, remotes, mobile, open, drag, drop, children, saveScroll }: PaneProps) {
+  const [over, setOver] = useState(false);
   function allowDrop(e: DragEvent) {
     if (!e.dataTransfer.types.includes("application/x-rcommander")) return;
     e.preventDefault();
@@ -141,80 +282,11 @@ export function Pane({ pane: p, label, active, activate, remotes, mobile, open, 
   return <section aria-label={`Pane ${label}`} className={`pane ${active ? "active" : ""} ${over ? "drop" : ""}`}
     onPointerDown={activate} onFocus={activate} onDragOver={allowDrop}
     onDragLeave={e => { if (!e.currentTarget.contains(e.relatedTarget as Node | null)) setOver(false); }}
-    onDrop={e => { e.preventDefault(); setOver(false); drop(p.place, e.shiftKey); }}>
-    <header className="remote">
-      <strong>{label}</strong>
-      <EvaSelect label={`Remote ${label}`} value={p.place.remote} change={remote => p.go("", remote)}
-        options={remotes.map(r => ({ value: r, label: `${r}:` }))} />
-      <IconButton tip="Parent directory (Backspace)" disabled={!p.place.path} onClick={p.up}><ChevronsUp /></IconButton>
-      <IconButton tip="Refresh (Ctrl+R)" onClick={p.refresh}><RefreshCw className={p.loading ? "spin" : ""} /></IconButton>
-    </header>
-    <div className="path">
-      <IconButton tip="Root" onClick={() => p.go("")}><FolderOpen /> /</IconButton>
-      <div className="crumbs" ref={crumbs} onWheel={e => {
-        if (!e.deltaX && !e.shiftKey && !e.ctrlKey) e.currentTarget.scrollLeft += e.deltaY;
-      }}>
-        {parts.map((part, i) => <button key={i} onClick={() => p.go(parts.slice(0, i + 1).join("/"))}>{part} /</button>)}
-      </div>
-      {children}
-      <label className="filter"><Search /><input placeholder="Filter" aria-label={`Filter ${label}`} ref={p.search} value={p.filter}
-        onChange={e => { p.filterBy(e.target.value); p.point(0); }}
-        onKeyDown={e => {
-          if (e.key === "Escape") { p.filterBy(""); p.list.current?.focus(); }
-          if (e.key === "Enter") p.list.current?.focus();
-        }} />
-        {p.filter && <IconButton tip="Clear filter" onClick={() => p.filterBy("")}><X /></IconButton>}
-      </label>
-    </div>
-    <div className="columns grid">
-      <IconButton tip="Select all" onClick={selectAll}><span className="box">{all && <Check />}</span></IconButton>
-      {(["name", "size", "modified"] as const).map(column =>
-        <button key={column} onClick={() => {
-          p.setSort({ column, sign: column === p.sort.column && p.sort.sign === 1 ? -1 : 1 }); p.point(0);
-        }}>{column}{p.sort.column === column && (p.sort.sign === 1 ? <ArrowUp /> : <ArrowDown />)}</button>)}
-    </div>
-    <div className="listing" ref={p.list} tabIndex={0} aria-label={`Files ${label}`} onScroll={e => {
-      view.update();
-      if (p.error || (p.loading && !p.rows.length) || p.scrollTop.current === e.currentTarget.scrollTop) return;
-      p.scrollTop.current = e.currentTarget.scrollTop;
-      saveScroll();
-    }}>
-      {p.place.path && <button className="parent" onClick={p.up}><ArrowUpLeft /> ..</button>}
-      {p.error ? <div className="message alarm">{p.error}<button className="eu-btn" onClick={p.refresh}>Retry</button></div>
-        : !p.rows.length && <div className="message">{p.loading ? "Reading remote…" : p.filter ? "No matches" : "Empty directory"}</div>}
-      <div className="rows" ref={view.body} style={view.style}>{p.rows.slice(view.first, view.last).map((f, offset) => {
-        const i = view.first + offset;
-        const marked = p.marks.has(f.path);
-        return <div key={f.path} className={`grid file ${i % 2 ? "even" : ""} ${marked ? "marked" : ""} ${p.index === i ? "cursor" : ""}`}
-          draggable={!mobile} onDragStart={e => {
-            e.dataTransfer.setData("application/x-rcommander", address(f));
-            e.dataTransfer.effectAllowed = "copyMove";
-            drag(marked ? p.selected : [f]);
-            p.point(i);
-            if (!marked) p.mark([f.path]);
-          }} onDragEnd={() => drag([])}>
-          <button aria-label={`Mark ${f.name}`} aria-pressed={marked} tabIndex={-1}
-            onClick={() => { p.point(i); p.toggle(f); }}>
-            <span className="box">{marked && <Check />}</span>
-          </button>
-          <TooltipTrigger className="item" controller={tooltip.controller} payload={f.name} tabIndex={-1} onClick={e => {
-            if (e.shiftKey) p.mark(p.rows.slice(Math.min(i, p.index), Math.max(i, p.index) + 1).map(x => x.path));
-            else if (e.ctrlKey || e.metaKey) p.toggle(f);
-            else if (mobile) open(f);
-            p.point(i);
-          }} onDoubleClick={() => { if (!mobile) open(f); }}>
-            <FileIcon item={f} /><span data-truncate>{f.name}</span>
-            {mobile && f.dir && <ChevronRight />}
-          </TooltipTrigger>
-          <span>{f.dir ? "<DIR>" : bytes(f.size)}</span>
-          <time dateTime={f.modified}>{f.modified?.slice(0, 16).replace("T", " ")}</time>
-        </div>;
-      })}</div>
-    </div>
-    {tooltip.content}
-    <footer className="summary">
-      <span>{folders} {folders === 1 ? "dir" : "dirs"} · {p.rows.length - folders} {p.rows.length - folders === 1 ? "file" : "files"}</span>
-      <b>{!p.selected.length ? bytes(p.rows.reduce((n, f) => n + Math.max(0, f.size), 0)) : `${p.selected.length} marked`}</b>
-    </footer>
+    onDrop={e => { e.preventDefault(); setOver(false); drop(pane.place, e.shiftKey); }}>
+    <PaneHeader pane={pane} label={label} remotes={remotes} />
+    <PathBar pane={pane} label={label}>{children}</PathBar>
+    <Columns pane={pane} />
+    <Listing pane={pane} label={label} mobile={mobile} open={open} drag={drag} saveScroll={saveScroll} />
+    <Summary pane={pane} />
   </section>;
 }
