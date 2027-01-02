@@ -1,12 +1,12 @@
 ---
 name: release-notes
-description: "Draft customer-facing RCommander release notes for a stable SemVer tag by comparing README.md and Markdown under docs/ with the previous stable release. Use when asked to generate or refine notes for a tagged release; do not use commit messages as the narrative source."
+description: "Draft user-focused RCommander release notes for a stable SemVer tag from the commit messages and code changes since the previous stable release. Use when asked to generate or refine notes for a tagged release."
 ---
 
 # RCommander release notes
 
-Create concise, user-focused release notes grounded in the documentation that
-shipped with the release. The output is a draft for a person to review, not a
+Create release notes for the people who run and use RCommander, grounded in
+what changed since the previous release. The output is a draft for a person to review, not a
 published release.
 
 ## Select and validate the release tags
@@ -29,41 +29,33 @@ published release.
 5. If either tag or its objects are missing locally, ask the user to fetch the
    relevant tags. Do not fetch or otherwise modify repository state yourself.
 
-## Compare the documentation
+## Read the changes
 
-- Compare committed snapshots only: use the target and previous tag refs for
-  every read. Ignore working-tree edits, including staged and untracked files.
-- Use only `README.md` and Markdown files under `docs/` as evidence for what
-  changed. Exclude images, other binary assets, commit messages, pull requests,
-  issue descriptions, and source-code changes from the release-note narrative.
-- Inspect the text diff between the two tags, then read the complete versions
-  of changed pages at both refs for context. Consult unchanged documentation
-  at the target ref only to clarify product terminology or existing behavior.
-- A documentation edit is not automatically a user-facing feature. Separate
-  meaningful changes in what users can do or expect from corrections,
-  rewording, and presentation-only changes.
-- If the documentation is ambiguous or contradictory, do not guess. Ask a
-  focused question or clearly flag the uncertainty.
+- Compare committed snapshots only. Ignore working-tree edits, including staged
+  and untracked files.
+- Read the commit messages and the diff between the two tags:
+
+  ```sh
+  git log --no-merges --reverse --format='* %s%n%b' PREVIOUS..TARGET
+  git diff PREVIOUS TARGET -- . ':!.github' ':!.quality' ':!release-notes' \
+    ':!package-lock.json' ':!docs/images'
+  ```
+
+- Commit subjects are hints and can be incomplete or wrong. Read the code to
+  work out what a user would actually have seen. Documentation changes alone do
+  not show what changed: a fix often touches no documentation.
 
 ## Write the draft
 
-- Return Markdown ready to paste into a GitHub Release, titled
-  `RCommander vMAJOR.MINOR.PATCH`.
-- Lead with a short, benefit-focused summary, then include only the few
-  highlights that the documentation supports. Explain what users can do and
-  why it matters in plain language.
-- Add upgrade or compatibility notes only when the tagged documentation
-  explicitly supports them. Omit empty sections.
-- Keep the tone clear and confident, but avoid hype and unsupported claims
-  such as performance, security, or reliability improvements.
-- Do not include commit or pull-request IDs, internal implementation details,
-  or changes inferred from undocumented code.
-- If the docs contain no substantive user-facing changes, say that they do not
-  support meaningful release highlights; do not pad the notes with typos or
-  image changes.
-- After the draft, provide a short **Grounding (not part of the release
-  notes)** section listing the changed Markdown pages used and any important
-  limitations, such as undocumented changes being out of scope.
+- Follow the audience, content and layout rules in `buildReleaseNotesPrompt` in
+  `scripts/generate-release-notes.mjs`, which the release workflow uses. Read
+  them there so both routes produce the same kind of notes.
+- Give the title as `RCommander vMAJOR.MINOR.PATCH (TYPE release)`, where TYPE is
+  `fix`, `feature` or `major` according to the version component that changed.
+- If the changes are ambiguous, do not guess. Ask a focused question or clearly
+  flag the uncertainty.
+- After the draft, add a short **Grounding (not part of the release notes)**
+  section naming the commits used and any important limitations.
 
 Do not edit files, create tags, publish releases, or call a separate model API
 as part of this skill. Use the active Copilot model and leave the final
