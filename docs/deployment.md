@@ -57,6 +57,12 @@ untrusted network, put an authentication proxy in front of it and protect the
 entire origin, including every `/api` route. Do not expose a port or another
 route that bypasses the proxy.
 
+Set [allowed hosts](configuration.md#allowed-hosts) to the names you use to
+reach the app. RCommander checks the `Host` header it receives, so a proxy must
+pass on the one the browser sent. Some do not by default; nginx, for example,
+needs `proxy_set_header Host $http_host;`. Configuring this is the operator's
+responsibility.
+
 For a containerized proxy, keep RCommander on a private network shared only
 with that proxy. Do not publish a host port:
 

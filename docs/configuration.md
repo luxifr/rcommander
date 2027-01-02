@@ -50,6 +50,26 @@ next time settings are saved in the app.
 | `retries` | `RCMD_RETRIES` | 3 attempts (1–10) |
 | `overwrite` | `RCMD_OVERWRITE` | `false` |
 | `pollMs` | `RCMD_POLL_MS` | 1500 ms (500–30000) |
+| `allowedHosts` | `RCMD_ALLOWED_HOSTS` | Empty allows every host; otherwise [host names](#allowed-hosts) separated by commas |
+
+## Allowed hosts
+
+`allowedHosts` lists the host names and IP addresses under which browsers may
+reach RCommander, for example `nas.lan, 192.168.1.20`. Ports are ignored and
+wildcards are not supported. Requests for any other host get a `403` response.
+`localhost`, `127.0.0.1` and `::1` are always allowed.
+
+While the setting is empty, every host is allowed and the app shows a warning.
+Another website could then use DNS rebinding to reach RCommander through your
+browser, even if it only listens on loopback. The warning offers to allow only
+the host in your browser's address bar.
+
+If a saved list locks you out, open the app on `localhost` (directly or through
+an SSH tunnel), or edit `settings.yaml` or `RCMD_ALLOWED_HOSTS` and restart.
+
+Behind a reverse proxy, see [deployment](deployment.md#authentication-and-network-access).
+
+## Dialog defaults and API requests
 
 `overwrite` and `transfers` set the starting choices in Copy and Move dialogs.
 The dialog's choices are saved with the queued job without changing settings.

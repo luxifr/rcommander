@@ -30,6 +30,9 @@ untrusted network without putting your own authentication proxy in front of it.
 The proxy must protect the entire app, including all `/api` routes, with no way
 to bypass it.
 
+Also set [allowed hosts](docs/configuration.md#allowed-hosts), which keeps other
+websites from reaching the app through your browser. The app warns until you do.
+
 ## Using the app
 
 Browse remotes in either pane, select files or folders, and choose a copy or

@@ -2,6 +2,7 @@ import { join } from "node:path";
 import express, { type ErrorRequestHandler } from "express";
 import { z } from "zod";
 import { bookmarks, changeBookmark, config, saveConfig } from "./config.ts";
+import { checkHost } from "./hosts.ts";
 import { acknowledge, clearHistory, Conflict, drain, enqueue, jobs, plan, recover, retry, revision, stop } from "./jobs.ts";
 import { bookmark, brief, filename, isFlagged, location, source, summarize, transfer, type Job, type Place } from "./model.ts";
 import { preflight } from "./preflight.ts";
@@ -9,6 +10,7 @@ import { list, remotes, rc, params, startDaemon } from "./rclone.ts";
 
 const app = express();
 app.disable("x-powered-by");
+app.use(checkHost);
 app.use("/api", express.json({ limit: "2mb" }), (req, res, next) => {
   res.set("Cache-Control", "no-store");
   if (req.method !== "GET" && !req.is("application/json")) {

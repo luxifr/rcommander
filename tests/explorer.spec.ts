@@ -17,7 +17,7 @@ async function mockApi(page: Page) {
     const req = route.request();
     const endpoint = new URL(req.url()).pathname;
     if (endpoint === "/api/config") return route.fulfill({ json: {
-      values: defaults, file: defaults, environment: {},
+      values: { ...defaults, allowedHosts: "localhost" }, file: defaults, environment: {},
     } });
     if (endpoint === "/api/remotes") return route.fulfill({ json: ["Workspace", "Archive"] });
     if (endpoint === "/api/bookmarks") {
@@ -1214,4 +1214,29 @@ test("a click outside closes a dialog, but not a drag out of it or a click that 
   await expect(dialog).toBeVisible();
   await page.mouse.click(5, 5);
   await expect(dialog).toHaveCount(0);
+});
+
+test("open host access raises an alert that can restrict it to the current host", async ({ page }) => {
+  let saved = "";
+  await page.route("**/api/config", route => {
+    const put = route.request().method() === "PUT";
+    if (put) saved = route.request().postDataJSON().file.allowedHosts;
+    const values = put ? { ...defaults, allowedHosts: saved } : defaults;
+    return route.fulfill({ json: { values, file: values, environment: {} } });
+  });
+  await page.goto("/");
+  const alert = page.getByRole("alert").filter({ hasText: "ALL HOSTS ALLOWED" });
+  await alert.getByRole("button", { name: "Allow only 127.0.0.1" }).click();
+  await expect(alert).toBeHidden();
+  expect(saved).toBe("127.0.0.1");
+});
+
+test("an empty environment variable explains the alert instead of offering to save", async ({ page }) => {
+  await page.route("**/api/config", route => route.fulfill({ json: {
+    values: defaults, file: defaults, environment: { allowedHosts: "" },
+  } }));
+  await page.goto("/");
+  const alert = page.getByRole("alert").filter({ hasText: "ALL HOSTS ALLOWED" });
+  await expect(alert).toContainText("RCMD_ALLOWED_HOSTS is set but empty");
+  await expect(alert.getByRole("button")).toHaveCount(0);
 });

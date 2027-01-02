@@ -3,7 +3,7 @@ import { createRoot } from "react-dom/client";
 import { ArrowLeftRight, ChevronRight, CircleHelp, Settings2 } from "lucide-react";
 import { EvaShell } from "./components/evangelion/shell";
 import { playSfx, setSfxEnabled } from "./components/evangelion/sfx";
-import { address, defaults, type Config, type Entry, type Settings, type Source } from "./model";
+import { address, defaults, hostList, type Config, type Entry, type Settings, type Source } from "./model";
 import { api, useJobs, useMobile } from "./client";
 import { Pane, usePane, type PaneState } from "./Pane";
 import { Bookmarks, useBookmarks } from "./Bookmarks";
@@ -11,6 +11,7 @@ import { readExplorer, useSaveExplorer } from "./explorerState";
 import { keys, type Action, type Modal } from "./modal";
 import { ModalDialog } from "./ModalDialog";
 import { Monitor } from "./Monitor";
+import { HostAlert } from "./HostAlert";
 import { useShortcuts } from "./shortcuts";
 import { IconButton, TipButton, TipProvider } from "./Tip";
 import "./style.css";
@@ -203,6 +204,7 @@ function Commander({ initial, remotes }: { initial: Config; remotes: string[] })
   });
   return <EvaShell theme={opts.theme} postProcessing={opts.glow} className="console"><TipProvider>
     <TopBar explorer={explorer} invoke={invoke} />
+    {!hostList(config.values.allowedHosts).length && <HostAlert config={config} saved={setConfig} />}
     <Panes explorer={explorer} remotes={remotes} mobile={mobile} open={open} show={show} />
     <Monitor feed={feed} expand={() => invoke("History")} stop={job => show({ title: "Stop", job })} />
     <KeyBar explorer={explorer} mobile={mobile} invoke={invoke} />

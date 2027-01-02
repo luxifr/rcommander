@@ -121,5 +121,5 @@ export async function setup(t: TestContext, { env = {}, settings, faults = false
     }
     throw new Error(`Timeout: ${JSON.stringify(await api(`jobs/${id}`))}`);
   }
-  return { root, data, api, until, restart };
+  return { root, data, port, api, until, restart };
 }

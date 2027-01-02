@@ -1,6 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { request } from "node:http";
 import { join } from "node:path";
 import { setTimeout as wait } from "node:timers/promises";
 import { defaults, settings, type Config, type Job } from "../src/model.ts";
@@ -158,4 +159,32 @@ test("folder progress accounts for bursts beyond rclone's completion log and pol
   assert.ok(changed.length <= 1, JSON.stringify(changed));
   assert.equal((await api("jobs"))[0].stats.files, undefined);
   assert.equal((await until(burst, finished)).state, "done");
+});
+
+// fetch does not let callers set Host, so this asks with node:http.
+function status(port: number, path: string, host: string) {
+  return new Promise<number>((resolve, reject) => {
+    request({ port, path, host: "127.0.0.1", headers: { host } }, res => {
+      res.resume();
+      resolve(res.statusCode!);
+    }).on("error", reject).end();
+  });
+}
+
+test("only listed hosts and loopback are served once allowed hosts are set", async t => {
+  const { api, port } = await setup(t);
+  assert.equal(await status(port, "/api/config", "evil.example"), 200);
+  const { file }: Config = await api("config");
+  for (const allowedHosts of ["http://nas", "nas/", "*.lan", "a b"]) {
+    await assert.rejects(api("config", { file: { ...file, allowedHosts } }, "PUT"));
+  }
+  await api("config", { file: { ...file, allowedHosts: "NAS.lan, fd00::1" } }, "PUT");
+  for (const host of ["nas.lan", "NAS.LAN:8787", "[fd00::1]:8787", "localhost:1", "127.0.0.1", "[::1]:8787"]) {
+    assert.equal(await status(port, "/api/config", host), 200, host);
+  }
+  for (const path of ["/api/config", "/"]) {
+    for (const host of ["evil.example", "nas.lan.evil.example", "nas.lan@evil.example"]) {
+      assert.equal(await status(port, path, host), 403, `${path} ${host}`);
+    }
+  }
 });
