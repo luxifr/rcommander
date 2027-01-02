@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { compare, weigh } from "../scripts/quality/compare.mjs";
 import { buildRecord, distribution, recordName } from "../scripts/quality/record.mjs";
-import { cell, columns, insertTable, sortReleases } from "../scripts/quality/table.mjs";
+import { cell, columns, insertTable, sortReleases, unreleased } from "../scripts/quality/table.mjs";
 
 const state = (lint: object, lines = 90) => ({ lint, coverage: { lines, branches: 80 } });
 
@@ -54,4 +54,11 @@ test("the release table lists stable versions and marks notable changes only", (
   assert.equal(cell(column, at(92), at(90)), "**92%** 🟢▲");
   assert.equal(cell(column, at(88), at(90)), "**88%** 🔴▼");
   assert.throws(() => insertTable("no markers", []), /markers/);
+});
+
+test("the newest record leads the release table only if it is younger than the latest release", () => {
+  const at = (hash: string, committed: string) => ({ commit: { hash, committed } });
+  const records = [at("bbbbbbbbbbbbbbbb", "2027-01-02T10:00:00Z"), at("aaaaaaaaaaaaaaaa", "2027-01-01T10:00:00Z")];
+  assert.deepEqual(unreleased(records, "2027-01-01T10:00:00Z").map(row => row.tag), ["`bbbbbbbbbbbb`"]);
+  assert.deepEqual(unreleased(records, "2027-01-02T11:00:00+01:00"), []);
 });

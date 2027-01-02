@@ -5,7 +5,7 @@ import { existsSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSy
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
-import { insertTable, sortReleases } from "./table.mjs";
+import { insertTable, sortReleases, unreleased } from "./table.mjs";
 
 const readme = ".quality/README.md";
 const historyDir = ".quality/history";
@@ -25,8 +25,13 @@ function listReleases() {
 }
 
 export function writeTable() {
-  const recorded = listReleases().filter(({ record }) => record);
-  writeFileSync(readme, insertTable(readFileSync(readme, "utf8"), recorded));
+  const releases = listReleases();
+  const [latest] = releases;
+  const rows = [
+    ...unreleased(readRecords().values(), latest && git("log", "-1", "--format=%cI", latest.tag)),
+    ...releases.filter(({ record }) => record),
+  ];
+  writeFileSync(readme, insertTable(readFileSync(readme, "utf8"), rows));
 }
 
 function measure(tag) {
