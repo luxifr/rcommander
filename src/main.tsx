@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { createRoot } from "react-dom/client";
-import { ArrowLeftRight, ChevronRight, CircleHelp, Settings2 } from "lucide-react";
+import { ArrowLeftRight, ChevronRight, CircleHelp, GitCompareArrows, Settings2 } from "lucide-react";
 import { EvaShell } from "./components/evangelion/shell";
 import { playSfx, setSfxEnabled } from "./components/evangelion/sfx";
 import { address, defaults, hostList, type Config, type Entry, type Settings, type Source } from "./model";
@@ -15,6 +15,7 @@ import { HostAlert } from "./HostAlert";
 import { useUploads } from "./uploads";
 import { UploadStatus } from "./UploadStatus";
 import { useShortcuts } from "./shortcuts";
+import { useCompare } from "./useCompare";
 import { IconButton, TipButton, TipProvider } from "./Tip";
 import "./style.css";
 
@@ -139,14 +140,15 @@ function modalFor(title: Exclude<Action, "View" | "Download">, { current, other,
   }
 }
 
-function TopBar({ explorer: { current, other, switchPane }, invoke }: {
-  explorer: Explorer; invoke: (action: Action) => void;
+function TopBar({ explorer: { current, other, switchPane }, invoke, compare }: {
+  explorer: Explorer; invoke: (action: Action) => void; compare: () => void;
 }) {
   return <div className="top">
     <h1>R<span>COMMANDER</span></h1>
     <TipButton className="route" tip="Switch active pane (Tab)" onClick={switchPane}>
       <ArrowLeftRight /> <span>{current.place.remote}:</span><ChevronRight /><span>{other.place.remote}:</span>
     </TipButton>
+    <IconButton tip="Compare panes (Shift+F2)" disabled={!current.place.remote} onClick={compare}><GitCompareArrows /></IconButton>
     <IconButton className="help" tip="Help (F1)" onClick={() => invoke("Help")}><CircleHelp /></IconButton>
     <IconButton tip="Settings (F9)" onClick={() => invoke("Settings")}><Settings2 /></IconButton>
   </div>;
@@ -203,6 +205,7 @@ function Commander({ initial, remotes }: { initial: Config; remotes: string[] })
   const { current, refresh } = explorer;
   const uploads = useUploads(() => { feed.refresh(); refresh(); });
   useRefuseFiles();
+  const comparison = useCompare(explorer.panes);
   const dialog = useModal(() => {
     setPreview(undefined);
     current.list.current?.focus();
@@ -228,14 +231,17 @@ function Commander({ initial, remotes }: { initial: Config; remotes: string[] })
   }
   useShortcuts(!modal, {
     current, invoke, open: item => open(current, item),
-    switchPane: explorer.switchPane, swapPanes: explorer.swapPanes,
+    switchPane: explorer.switchPane, swapPanes: explorer.swapPanes, compare: comparison.compare,
   });
   return <EvaShell theme={opts.theme} postProcessing={opts.glow} className="console"><TipProvider>
-    <TopBar explorer={explorer} invoke={invoke} />
+    <TopBar explorer={explorer} invoke={invoke} compare={comparison.compare} />
     {!hostList(config.values.allowedHosts).length && <HostAlert config={config} saved={setConfig} />}
     <Panes explorer={explorer} remotes={remotes} mobile={mobile} open={open} show={show} />
     <Monitor feed={feed} expand={() => invoke("History")} stop={job => show({ title: "Stop", job })} />
     <UploadStatus uploads={uploads} />
+    {comparison.result && <div className="upload-status"><div role="status">
+      <span>{comparison.result}</span><button className="eu-btn" onClick={comparison.dismiss}>Dismiss</button>
+    </div></div>}
     <KeyBar explorer={explorer} mobile={mobile} invoke={invoke} />
     {modal && <ModalDialog modal={modal} app={{
       ...dialog, config, setConfig, remotes, mobile, feed, refresh,

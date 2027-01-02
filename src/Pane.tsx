@@ -99,7 +99,7 @@ export function usePane(remote: string, hidden: boolean, revision: number, start
     mark(old => old.includes(file.path) ? old.filter(p => p !== file.path) : [...old, file.path]);
   }
   return {
-    ...folderSizes, place, rows, current, sources, selected, marks, toggle, mark, index, point, steps,
+    ...folderSizes, place, files, rows, current, sources, selected, marks, toggle, mark, index, point, steps,
     // Scrolls to the cursor even if it was already on that row.
     moveTo: (row: number) => { point(row); step(n => n + 1); },
     filter, filterBy, sort, setSort, loading, error, list, search, go, snapshot, scrollTop, refresh,

@@ -35,6 +35,24 @@ from the source.
 
 Use the app's Help panel for controls and shortcuts.
 
+## Compare panes
+
+Press Shift+F2, or the compare button at the top, to mark in each pane what the
+folder in the other one lacks. Copy then sends what is marked in the active pane
+across. The comparison replaces any marks already set.
+
+- Files match by name, including upper and lower case. Of two that differ, the
+  newer one is marked. If their times are within two seconds of each other and
+  only their sizes differ, both are marked.
+- Contents are not read. A remote that does not keep modification times can make
+  matching files look different.
+- Folders are marked only if the other side lacks them. What is inside folders
+  that both have is not compared.
+- A pane's filter and the hidden-files setting limit what can be marked there.
+
+Overwriting is off by default, so to replace an older file with a newer one,
+turn on **Overwrite existing files** in the Copy dialog.
+
 ## Preview
 
 Open a file with a double-click, a tap or F3.
