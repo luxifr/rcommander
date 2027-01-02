@@ -5,12 +5,35 @@ One JSON file per recorded commit, in `history/`, named
 commit your work, then run `sh scripts/quality.sh --record` and commit the
 new file. Recording a commit again replaces its file.
 
+## Releases
+
+After tagging a release, run `sh scripts/quality.sh --releases` and commit the
+result. It measures every version tag that has no record yet with the current
+tools, and rewrites this table.
+
+Marked cells changed notably since the release in the row below: 🟢 better,
+🔴 worse, 🔵 neither, with ▲ or ▼ for the direction. "Excess" is how far
+functions are over the limits in all of `src`. The other code columns leave
+out copied third-party code.
+
+<!-- releases:start -->
+| Release | Date | Code lines | API tests | Line coverage | Branch coverage | Complexity excess | Cognitive excess | Length excess | Max complexity | Longest function |
+| --- | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| v0.4.0 | 2026-12-31 | 2735 | **27** 🟢▲ | 95.78% | 90.45% | **182** 🔴▲ | 113 | 290 | **54** 🔴▲ | 272 |
+| v0.3.0 | 2026-12-26 | 2666 | 17 | 94.84% | 89.44% | **165** 🟢▼ | 107 | **272** 🟢▼ | 42 | **254** 🟢▼ |
+| v0.2.0 | 2026-12-26 | 2708 | 17 | 94.84% | 89.66% | 175 | 111 | 307 | 45 | 285 |
+| v0.1.1 | 2026-12-25 | 2519 | 17 | 94.9% | 89.78% | 172 | 110 | 309 | 45 | 286 |
+| v0.1.0 | 2026-12-25 | 2519 | 17 | 94.9% | 89.53% | 172 | 110 | 309 | 45 | 286 |
+<!-- releases:end -->
+
+## Format
+
 | Field | Content |
 | --- | --- |
 | `schema` | Version of this format. It changes when a field changes its meaning. |
 | `commit` | Full hash, commit time and subject of the measured commit. |
 | `recorded`, `tools` | When the record was made, and with which versions. |
-| `gate` | Whether the commit passed the quality gate, and any circular imports. |
+| `gate` | Whether the commit passed its own quality gate (`null` if it had none), and any circular imports. |
 | `tests.api`, `coverage` | Number of API tests, and their line and branch coverage of `src`. |
 | `findings` | How far each rule is over its limit in all of `src`, as the baseline counts it. |
 | `summary` | Totals for `src`, `tests` and `scripts`, without copied third-party code. |

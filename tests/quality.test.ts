@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { compare, weigh } from "../scripts/quality/compare.mjs";
 import { buildRecord, distribution, recordName } from "../scripts/quality/record.mjs";
+import { cell, columns, insertTable, sortReleases } from "../scripts/quality/table.mjs";
 
 const state = (lint: object, lines = 90) => ({ lint, coverage: { lines, branches: 80 } });
 
@@ -43,4 +44,14 @@ test("a record summarizes our own code without the copied components", () => {
   assert.equal(record.summary.src.lines, 10);
   assert.equal(record.summary.src.complexity.max, 4);
   assert.deepEqual(record.findings, { complexity: 10 });
+});
+
+test("the release table lists stable versions and marks notable changes only", () => {
+  assert.deepEqual(sortReleases(["v0.2.0", "v0.10.0", "v1.0.0-rc1", "nightly"]), ["v0.10.0", "v0.2.0"]);
+  const column = columns.find(c => c.title === "Line coverage")!;
+  const at = (lines: number) => ({ coverage: { lines } });
+  assert.equal(cell(column, at(90.9), at(90)), "90.9%");
+  assert.equal(cell(column, at(92), at(90)), "**92%** 🟢▲");
+  assert.equal(cell(column, at(88), at(90)), "**88%** 🔴▼");
+  assert.throws(() => insertTable("no markers", []), /markers/);
 });
