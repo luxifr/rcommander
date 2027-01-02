@@ -5,7 +5,7 @@ import { Activity, AlertTriangle, Check, ChevronDown, ChevronUp, RotateCw, Squar
 import { Toggle } from "@ui-sdk/react/toggle";
 import { EvaCheckbox } from "./controls";
 import { EvaProgress } from "./components/evangelion/progress";
-import { address, basename, isActive, isFlagged, retryable, type Job, type Place, type TransferFile } from "./model";
+import { address, basename, isActive, isFlagged, isRetryable, retryable, type Job, type Place, type Stats, type TransferFile } from "./model";
 import { api, bytes, formatEta, useHistory, useMobile, type useJobs } from "./client";
 
 type Feed = ReturnType<typeof useJobs>;
@@ -93,12 +93,30 @@ function BriefRoute({ job: { action, source, target } }: { job: Job }) {
   </span>;
 }
 
+function JobRoute({ job, tooltip }: { job: Job; tooltip: OverflowTooltip }) {
+  const mobile = useMobile();
+  return <TooltipTrigger className="job-route" controller={tooltip.controller} payload={transferRoute(job)}>
+    {mobile ? <BriefRoute job={job} /> : <>
+      <PathLine place={job.source} />
+      {job.target && <PathLine place={job.target}><span className="place">→ </span></PathLine>}
+    </>}
+  </TooltipTrigger>;
+}
+
+// What a job that is no longer active has transferred.
+function JobTotals({ job }: { job: Job }) {
+  const s = job.stats;
+  if (!s || isActive(job) || s.totalBytes <= 0) return null;
+  return <div className="readout">
+    <div>{s.bytes < s.totalBytes && `${bytes(s.bytes)} / `}{bytes(s.totalBytes)}</div>
+    <div>{s.transfers}/{s.totalTransfers} files</div>
+  </div>;
+}
+
 // History entries give the status a row of its own. The monitor puts it beside the route.
 function JobHead({ job, tooltip, history, children }: {
   job: Job; tooltip: OverflowTooltip; history?: boolean; children: ReactNode;
 }) {
-  const mobile = useMobile();
-  const s = job.stats;
   const when = new Date(job.finished || job.created);
   const status = <div className="job-status">
     <b>{job.stopping ? "stopping" : job.state}</b> <span>{job.action}</span>
@@ -108,50 +126,54 @@ function JobHead({ job, tooltip, history, children }: {
     {history && status}
     <div className="job-head">
       {!history && status}
-      <TooltipTrigger className="job-route" controller={tooltip.controller} payload={transferRoute(job)}>
-        {mobile ? <BriefRoute job={job} /> : <>
-          <PathLine place={job.source} />
-          {job.target && <PathLine place={job.target}><span className="place">→ </span></PathLine>}
-        </>}
-      </TooltipTrigger>
+      <JobRoute job={job} tooltip={tooltip} />
       <div className="job-side">
         {!history && <time><div>{when.toLocaleDateString()}</div><div>{when.toLocaleTimeString()}</div></time>}
-        {s && !isActive(job) && s.totalBytes > 0 && <div className="readout">
-          <div>{s.bytes < s.totalBytes && `${bytes(s.bytes)} / `}{bytes(s.totalBytes)}</div>
-          <div>{s.transfers}/{s.totalTransfers} files</div>
-        </div>}
+        <JobTotals job={job} />
         {children}
       </div>
     </div>
   </>;
 }
 
+function LiveStats({ stats: s }: { stats: Stats }) {
+  const active = s.transferring?.length;
+  return <div className="readout live-stats">
+    {[
+      `${bytes(s.bytes)} / ${bytes(s.totalBytes)}`,
+      `${s.transfers}/${s.totalTransfers} files`,
+      !!active && `${active} active`,
+      `${bytes(s.speed)}/s`,
+      s.eta != null && s.eta >= 0 && `ETA ${formatEta(s.eta)}`,
+    ].filter(Boolean).map((text, i) => <span key={i}>{i > 0 && " · "}{text}</span>)}
+  </div>;
+}
+
+function LiveFiles({ stats: s }: { stats: Stats }) {
+  const files = s.files ?? s.transferring?.map(f => ({ ...f, state: "active" as const }));
+  if (s.progressError) return <div className="problem">{s.progressError}</div>;
+  return !!files?.length && <FileProgress files={files} />;
+}
+
+function LiveProgress({ job: { action, source, target, stats } }: { job: Job }) {
+  const scanning = !stats && source.dir && target && action !== "rename";
+  return <>
+    <EvaProgress aria-label="Transfer progress" size="sm" value={stats ? percent(stats.bytes, stats.totalBytes) : null} />
+    {scanning && <div className="readout">Scanning files…</div>}
+    {stats && <><LiveFiles stats={stats} /><LiveStats stats={stats} /></>}
+  </>;
+}
+
 function JobLine({ job, stop, tooltip, history, children }: {
   job: Job; stop: (job: Job) => void; tooltip: OverflowTooltip; history?: boolean; children?: ReactNode;
 }) {
-  const s = job.stats;
-  const running = job.state === "running";
-  const files = s?.files ?? s?.transferring?.map(f => ({ ...f, state: "active" as const }));
-  const active = s?.transferring?.length;
-  const route = transferRoute(job);
-  const stopButton = isActive(job) && <button className="eu-btn" disabled={job.stopping}
-    aria-label={`Stop ${route}`} onClick={e => { e.stopPropagation(); stop(job); }}><Square /> <span className="label">Stop</span></button>;
   return <div className={`job ${job.state}`}>
-    <JobHead job={job} tooltip={tooltip} history={history}>{stopButton}{children}</JobHead>
-    {running && <EvaProgress aria-label="Transfer progress" size="sm"
-      value={s ? percent(s.bytes, s.totalBytes) : null} />}
-    {running && !s?.progressError && !!files?.length && <FileProgress files={files} />}
-    {running && job.source.dir && job.target && job.action !== "rename" && !s && <div className="readout">Scanning files…</div>}
-    {running && s?.progressError && <div className="problem">{s.progressError}</div>}
-    {s && running && <div className="readout live-stats">
-      {[
-        `${bytes(s.bytes)} / ${bytes(s.totalBytes)}`,
-        `${s.transfers}/${s.totalTransfers} files`,
-        !!active && `${active} active`,
-        `${bytes(s.speed)}/s`,
-        s.eta != null && s.eta >= 0 && `ETA ${formatEta(s.eta)}`,
-      ].filter(Boolean).map((text, i) => <span key={i}>{i > 0 && " · "}{text}</span>)}
-    </div>}
+    <JobHead job={job} tooltip={tooltip} history={history}>
+      {isActive(job) && <button className="eu-btn" disabled={job.stopping} aria-label={`Stop ${transferRoute(job)}`}
+        onClick={e => { e.stopPropagation(); stop(job); }}><Square /> <span className="label">Stop</span></button>}
+      {children}
+    </JobHead>
+    {job.state === "running" && <LiveProgress job={job} />}
   </div>;
 }
 
@@ -250,50 +272,66 @@ function Report({ id, error }: { id: string; error: string }) {
   </details>;
 }
 
-const page = 100;
-export function History({ feed, retry, ack, clear, stop, stopAll, retryAll, ackAll }: {
-  feed: Feed; stop: (job: Job) => void; retry: (job: Job) => void; ack: (job: Job) => void; clear: (jobs: Job[]) => void;
+interface HistoryActions {
+  stop: (job: Job) => void;
+  retry: (job: Job) => void;
+  ack: (job: Job) => void;
+  clear: (jobs: Job[]) => void;
   stopAll: (jobs: Job[]) => void;
   retryAll: (jobs: Job[]) => void;
   ackAll: (jobs: Job[]) => void;
-}) {
+}
+
+function HistoryTools({ jobs, offline, failedOnly, filter, clear, stopAll, retryAll, ackAll }: {
+  jobs: Job[]; offline: boolean; failedOnly: boolean; filter: (failedOnly: boolean) => void;
+} & Pick<HistoryActions, "clear" | "stopAll" | "retryAll" | "ackAll">) {
+  const finished = jobs.filter(j => !isActive(j));
+  // An acknowledged failure was set aside on purpose. It can still be retried by itself.
+  const again = retryable(jobs).filter(job => !job.acknowledged);
+  // Worth a button only for more than one job.
+  const bulk = [
+    { icon: <Square />, label: "Stop all", jobs: jobs.filter(isActive), act: stopAll },
+    { icon: <RotateCw />, label: "Retry all", jobs: again, act: retryAll },
+    { icon: <Check />, label: "Acknowledge all", jobs: jobs.filter(isFlagged), act: ackAll },
+  ].filter(action => action.jobs.length > 1);
+  return <div className="history-tools">
+    <Toggle className="eu-toggle" pressed={failedOnly} onPressedChange={filter}>Failures only</Toggle>
+    {bulk.map(({ icon, label, jobs, act }) => <button key={label} className="eu-btn" disabled={offline} onClick={() => act(jobs)}>
+      {icon} {label} ({jobs.length})
+    </button>)}
+    <button className="eu-btn" disabled={!finished.length || offline} onClick={() => clear(finished)}>
+      <Trash2 /> Clear history
+    </button>
+  </div>;
+}
+
+function HistoryEntry({ job, retried, tooltip, stop, ack, retry }: {
+  job: Job; retried: boolean; tooltip: OverflowTooltip;
+} & Pick<HistoryActions, "stop" | "ack" | "retry">) {
+  return <article>
+    <JobLine job={job} stop={stop} tooltip={tooltip} history>
+      {job.state === "failed" && (job.acknowledged ? <span>Reviewed</span> : <button className="eu-btn" onClick={() => ack(job)}><Check /> <span className="label">Acknowledge</span></button>)}
+      {isRetryable(job) && (retried ? <span>Retried</span> :
+        <button className="eu-btn" onClick={() => retry(job)}><RotateCw /> <span className="label">Retry</span></button>)}
+    </JobLine>
+    {isRetryable(job) && !!job.errors.length && <Report id={job.id} error={job.errors[0]} />}
+  </article>;
+}
+
+const page = 100;
+export function History({ feed, retry, ack, stop, ...bulk }: HistoryActions & { feed: Feed }) {
   const tooltip = useOverflowTooltip({ toggleable: true });
   const [failedOnly, filter] = useState(false);
   const [limit, setLimit] = useState(page);
   const { jobs = [], error } = useHistory(feed);
   const retried = new Set(jobs.map(j => j.retryOf));
-  const finished = jobs.filter(j => !isActive(j));
-  const active = jobs.filter(isActive);
-  const flagged = jobs.filter(isFlagged);
-  // An acknowledged failure was set aside on purpose. It can still be retried by itself.
-  const again = retryable(jobs).filter(job => !job.acknowledged);
   const shown = jobs.filter(j => !failedOnly || j.state === "failed");
   return <>
-    <div className="history-tools">
-      <Toggle className="eu-toggle" pressed={failedOnly} onPressedChange={filter}>Failures only</Toggle>
-      {active.length > 1 && <button className="eu-btn" disabled={!!feed.offline} onClick={() => stopAll(active)}>
-        <Square /> Stop all ({active.length})
-      </button>}
-      {again.length > 1 && <button className="eu-btn" disabled={!!feed.offline} onClick={() => retryAll(again)}>
-        <RotateCw /> Retry all ({again.length})
-      </button>}
-      {flagged.length > 1 && <button className="eu-btn" disabled={!!feed.offline} onClick={() => ackAll(flagged)}>
-        <Check /> Acknowledge all ({flagged.length})
-      </button>}
-      <button className="eu-btn" disabled={!finished.length || !!feed.offline} onClick={() => clear(finished)}>
-        <Trash2 /> Clear history
-      </button>
-    </div>
+    <HistoryTools jobs={jobs} offline={!!feed.offline} failedOnly={failedOnly} filter={filter} {...bulk} />
     {error && <div className="problem">{error}</div>}
     {!jobs.length && !error && <p>{feed.total ? "Loading…" : "No operations yet."}</p>}
-    {shown.slice(0, limit).map(job => <article key={job.id}>
-      <JobLine job={job} stop={stop} tooltip={tooltip} history>
-        {job.state === "failed" && (job.acknowledged ? <span>Reviewed</span> : <button className="eu-btn" onClick={() => ack(job)}><Check /> <span className="label">Acknowledge</span></button>)}
-        {(job.state === "failed" || job.state === "stopped") && (retried.has(job.id) ? <span>Retried</span> :
-          <button className="eu-btn" onClick={() => retry(job)}><RotateCw /> <span className="label">Retry</span></button>)}
-      </JobLine>
-      {(job.state === "failed" || job.state === "stopped") && !!job.errors.length && <Report id={job.id} error={job.errors[0]} />}
-    </article>)}
+    {shown.slice(0, limit).map(job => <HistoryEntry key={job.id} job={job} retried={retried.has(job.id)}
+      tooltip={tooltip} stop={stop} ack={ack} retry={retry} />)}
     {shown.length > limit && <div className="actions">
       <button className="eu-btn" onClick={() => setLimit(limit + page)}>Show older ({shown.length - limit})</button>
     </div>}

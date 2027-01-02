@@ -15,11 +15,28 @@ export async function api<T>(path: string, body?: unknown, method = body === und
 }
 
 type Status = JobStatus & { revision: number };
+type KnownFiles = Map<string, { since: number; files: Map<string, TransferFile> }>;
+
+// The server only sends files that changed. Completes the running jobs from
+// what earlier polls returned, and returns what to hold for the next one.
+function mergeFiles({ running, files: updates }: Status, held: KnownFiles) {
+  const known: KnownFiles = new Map();
+  for (const { id, stats } of running) {
+    const update = updates[id];
+    if (!stats || !update) continue;
+    const files = new Map(held.get(id)?.files);
+    for (const file of update.changed) files.set(file.name, file);
+    known.set(id, { since: update.revision, files });
+    stats.files = [...files.values()];
+  }
+  return known;
+}
+
 export function useJobs(interval: number) {
   const [status, setStatus] = useState<Status>({ revision: 0, total: 0, queued: 0, failed: 0, running: [], files: {} });
   const [offline, setOffline] = useState("");
   const [generation, reload] = useState(0);
-  const known = useRef(new Map<string, { since: number; files: Map<string, TransferFile> }>());
+  const known = useRef<KnownFiles>(new Map());
   useEffect(() => {
     let live = true;
     let timer: number;
@@ -29,21 +46,13 @@ export function useJobs(interval: number) {
         const since = JSON.stringify(Object.fromEntries(Array.from(held, ([id, { since }]) => [id, since])));
         const next = await api<Status>(held.size ? `status?known=${encodeURIComponent(since)}` : "status");
         if (!live) return;
-        known.current = new Map();
-        for (const { id, stats } of next.running) {
-          const update = next.files[id];
-          if (!stats || !update) continue;
-          const files = new Map(held.get(id)?.files);
-          for (const file of update.changed) files.set(file.name, file);
-          known.current.set(id, { since: update.revision, files });
-          stats.files = [...files.values()];
-        }
+        known.current = mergeFiles(next, held);
         setStatus(next);
         setOffline("");
       } catch (err) {
         if (live) setOffline(String(err));
       }
-      if (live) timer = window.setTimeout(poll, interval);
+      if (live) timer = window.setTimeout(() => void poll(), interval);
     }
     void poll();
     return () => { live = false; clearTimeout(timer); };

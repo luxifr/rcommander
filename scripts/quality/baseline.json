@@ -1,50 +1,20 @@
 {
   "lint": {
-    "src/Bookmarks.tsx": {
-      "max-lines-per-function": 54,
-      "complexity": 2,
-      "@typescript-eslint/no-misused-promises": 4
-    },
     "src/Monitor.tsx": {
-      "complexity": 22,
       "react-hooks/exhaustive-deps": 1
     },
     "src/Pane.tsx": {
-      "complexity": 20,
-      "max-lines-per-function": 30,
       "react-hooks/exhaustive-deps": 1
-    },
-    "src/client.ts": {
-      "complexity": 1,
-      "@typescript-eslint/no-misused-promises": 1
     },
     "src/components/evangelion/progress.tsx": {
       "complexity": 10
     },
     "src/components/evangelion/sfx.ts": {
       "complexity": 3
-    },
-    "src/main.tsx": {
-      "max-lines-per-function": 174,
-      "complexity": 57,
-      "sonarjs/cognitive-complexity": 22,
-      "@typescript-eslint/no-misused-promises": 9
-    },
-    "src/model.ts": {
-      "complexity": 1
-    },
-    "src/preflight.ts": {
-      "complexity": 3,
-      "sonarjs/cognitive-complexity": 18
-    },
-    "src/rclone.ts": {
-      "complexity": 46,
-      "sonarjs/cognitive-complexity": 67,
-      "max-lines-per-function": 14
     }
   },
   "coverage": {
-    "lines": 94.84,
-    "branches": 89.72
+    "lines": 95.36,
+    "branches": 90.73
   }
 }
