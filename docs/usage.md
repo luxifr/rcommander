@@ -51,10 +51,12 @@ Where a file cannot be shown, download it instead.
 
 ## Upload
 
-Use the upload button above a pane, or drop files from your computer onto it.
-Before anything is sent, RCommander lists files that already exist; the
-**Overwrite existing files** switch decides whether they are replaced or
-skipped. Folders cannot be uploaded yet.
+Use the upload buttons above a pane, one for files and one for a folder, or
+drop files and folders from your computer onto it. Before anything is sent,
+RCommander lists files that already exist; the **Overwrite existing files**
+switch decides whether they are replaced or skipped. A folder is merged into one
+of the same name. Empty folders are created when you drop them, but browsers
+leave them out of the folder picker. Not every phone browser can pick a folder.
 
 Files are sent one after another, and the server passes them on to the remote
 without storing them. Each file is written under a temporary name ending in
@@ -62,8 +64,11 @@ without storing them. Each file is written under a temporary name ending in
 existing file as it was.
 
 Closing or reloading the tab stops the upload and drops the waiting files.
-Uploads appear in the transfer history, where they can be stopped. To retry
-one, choose the file again.
+Uploads appear in the transfer history, where they can be stopped; a folder has
+one entry for all its files. If some of them fail, the others are still sent and
+the entry lists what went wrong. A folder that hears nothing from the browser
+for two minutes is marked as failed. To retry, choose the file or folder again;
+with overwrite off, only what is missing is sent.
 
 ## Download
 

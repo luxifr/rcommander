@@ -365,3 +365,94 @@ test("a folder's size counts everything inside it", async t => {
   await assert.rejects(api("size", { remote: "from", path: "missing" }), /not found/);
   await assert.rejects(api("size", { remote: "nope", path: "" }), /Unknown remote/);
 });
+
+const openFolder = (api: (path: string, body: unknown) => Promise<unknown>, path: string, files: number,
+  extra: { overwrite?: boolean; empty?: string[] } = {}) => {
+  const id = uploadId();
+  return api("upload/folder", { id, remote: "to", path, files, bytes: files * 3, overwrite: false, ...extra }).then(() => id);
+};
+const member = (port: number, id: string, path: string, body = "abc") =>
+  fetch(`http://127.0.0.1:${port}/api/upload/folder/${id}?${new URLSearchParams({ remote: "to", path })}`, {
+    method: "PUT", headers: { "Content-Type": "application/octet-stream" }, body,
+  });
+
+test("a folder is uploaded file by file under one job", async t => {
+  const { root, port, api } = await setup(t);
+  const id = await openFolder(api, "album", 2, { empty: ["album/none"] });
+  assert.equal((await member(port, id, "album/a")).status, 200);
+  assert.equal((await member(port, id, "outside")).status, 409);
+  assert.equal((await member(port, id, "album/a")).status, 409);
+  assert.equal((await member(port, id, "album/deep/er/b")).status, 200);
+  await api(`upload/folder/${id}/end`, { cancelled: false });
+  assert.equal(readFileSync(join(root, "to/album/deep/er/b"), "utf8"), "abc");
+  assert.deepEqual(readdirSync(join(root, "to/album")).sort(), ["a", "deep", "none"]);
+  const job = await api(`jobs/${id}`);
+  assert.deepEqual([job.state, job.source.dir, job.stats.transfers, job.stats.bytes], ["done", true, 2, 6]);
+  assert.equal((await api("jobs")).length, 1);
+  // The dialog looks inside a folder that already exists.
+  const inside = await api("list", { remote: "to", path: "album", recursive: true });
+  assert.deepEqual(inside.map((entry: { path: string }) => entry.path).sort(),
+    ["album/a", "album/deep", "album/deep/er", "album/deep/er/b", "album/none"]);
+});
+
+test("a folder upload carries on past a file that fails, and reports what is missing", async t => {
+  const { root, port, api } = await setup(t);
+  mkdirSync(join(root, "to/album"));
+  writeFileSync(join(root, "to/album/a"), "original");
+  const id = await openFolder(api, "album", 3);
+  assert.equal((await member(port, id, "album/a")).status, 500);
+  assert.equal((await member(port, id, "album/b")).status, 200);
+  await api(`upload/folder/${id}/end`, { cancelled: false });
+  const job = await api(`jobs/${id}`);
+  assert.equal(job.state, "failed");
+  assert.match(job.errors.join("\n"), /^a: .*Already exists.*\n1 of 3 files were not sent$/);
+  assert.equal(readFileSync(join(root, "to/album/a"), "utf8"), "original");
+  writeFileSync(join(root, "to/file"), "x");
+  await assert.rejects(openFolder(api, "file", 1), /A file already exists/);
+  await assert.rejects(openFolder(api, "album", 1, { empty: ["elsewhere"] }), /inside the folder/);
+});
+
+test("stopping a folder upload ends it between files and while one arrives", async t => {
+  const { root, port, api, until } = await setup(t);
+  const idle = await openFolder(api, "one", 2);
+  // The whole folder is taken while it uploads.
+  const [removal] = await api("delete", [{ remote: "to", path: "one", dir: true }]);
+  assert.equal((await api(`jobs/${removal}`)).state, "queued");
+  await api(`jobs/${idle}/stop`, {});
+  assert.equal((await until(idle, finished)).state, "stopped");
+  assert.equal((await member(port, idle, "one/a")).status, 409);
+  await api(`upload/folder/${idle}/end`, { cancelled: false });
+
+  const busy = await openFolder(api, "two", 2);
+  const query = new URLSearchParams({ remote: "to", path: "two/big" });
+  const req = request({ port, host: "127.0.0.1", method: "PUT", path: `/api/upload/folder/${busy}?${query}`,
+    headers: { "Content-Type": "application/octet-stream", "Content-Length": 1000000 } });
+  req.on("error", () => {});
+  req.write("x".repeat(100000));
+  await until(busy, job => job.stats!.bytes > 0);
+  await assert.rejects(api(`upload/folder/${busy}/end`, { cancelled: true }), /still arriving/);
+  await api(`jobs/${busy}/stop`, {});
+  assert.equal((await until(busy, finished)).state, "stopped");
+  req.destroy();
+  assert.deepEqual(readdirSync(join(root, "to")).filter(name => name.endsWith(".part")), []);
+
+  const cancelled = await openFolder(api, "three", 2);
+  await api(`upload/folder/${cancelled}/end`, { cancelled: true });
+  assert.equal((await api(`jobs/${cancelled}`)).state, "stopped");
+});
+
+test("a restart removes the file a folder upload was writing", async t => {
+  const { root, port, api, restart, until } = await setup(t);
+  const id = await openFolder(api, "album", 1);
+  const query = new URLSearchParams({ remote: "to", path: "album/big" });
+  const req = request({ port, host: "127.0.0.1", method: "PUT", path: `/api/upload/folder/${id}?${query}`,
+    headers: { "Content-Type": "application/octet-stream", "Content-Length": 1000000 } });
+  req.on("error", () => {});
+  req.write("x".repeat(100000));
+  await until(id, job => job.stats!.bytes > 0);
+  await restart();
+  req.destroy();
+  const job = await until(id, job => !job.partial);
+  assert.equal(job.state, "failed");
+  assert.deepEqual(existsSync(join(root, "to/album")) ? readdirSync(join(root, "to/album")) : [], []);
+});

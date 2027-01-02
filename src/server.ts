@@ -4,7 +4,7 @@ import { z } from "zod";
 import { bookmarks, changeBookmark, config, saveConfig } from "./config.ts";
 import { checkHost } from "./hosts.ts";
 import { download, preview, readText } from "./files.ts";
-import { upload } from "./upload.ts";
+import { endFolder, folderFile, startFolder, upload } from "./upload.ts";
 import { acknowledge, clearHistory, Conflict, drain, enqueue, jobs, plan, recover, retry, revision, stop } from "./jobs.ts";
 import { bookmark, brief, filename, isFlagged, location, source, summarize, textLimit, transfer, type Job, type Place } from "./model.ts";
 import { preflight } from "./preflight.ts";
@@ -16,7 +16,7 @@ app.use(checkHost);
 app.use("/api", express.json({ limit: "2mb" }), (req, res, next) => {
   res.set("Cache-Control", "no-store");
   // Neither type can be sent by another website without permission it never gets.
-  const type = req.method === "PUT" && req.path === "/upload" ? "application/octet-stream" : "application/json";
+  const type = req.method === "PUT" && /^\/upload(\/|$)/.test(req.path) ? "application/octet-stream" : "application/json";
   if (req.method !== "GET" && req.headers["content-type"]?.split(";")[0] !== type) {
     res.status(415).json({ error: `Expected ${type}` });
     return;
@@ -50,8 +50,9 @@ app.post("/api/bookmarks", async (req, res) => {
 });
 app.post("/api/list", async (req, res) => {
   const place = location.parse(req.body);
+  const { recursive } = z.object({ recursive: z.boolean().default(false) }).parse(req.body);
   await verify(place);
-  res.json(await list(place));
+  res.json(await list(place, recursive));
 });
 app.post("/api/size", async (req, res) => {
   const place = location.parse(req.body);
@@ -80,6 +81,9 @@ async function locate(query: unknown) {
 app.get("/api/download", download(locate));
 app.get("/api/preview", preview(locate));
 app.put("/api/upload", upload(file => verify(file)));
+app.post("/api/upload/folder", startFolder(target => verify(target)));
+app.put("/api/upload/folder/:id", folderFile);
+app.post("/api/upload/folder/:id/end", endFolder);
 app.post("/api/mkdir", async (req, res) => {
   const place = source.parse(req.body);
   await verify(place);

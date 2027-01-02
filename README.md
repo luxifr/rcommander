@@ -36,8 +36,8 @@ websites from reaching the app through your browser. The app warns until you do.
 ## Using the app
 
 Browse remotes in either pane, select files or folders, and choose a copy or
-move destination. Files can be uploaded from your device, and single files
-downloaded to it. Review the preflight summary before confirming. On small
+move destination. Files and folders can be uploaded from your device, and single
+files downloaded to it. Review the preflight summary before confirming. On small
 screens, the two panes are tabs. Transfer progress and history are available in
 the app; its Help panel explains the controls and shortcuts.
 
