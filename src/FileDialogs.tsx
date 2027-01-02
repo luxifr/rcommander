@@ -87,7 +87,7 @@ function TransferControls({ request, change, busy }: {
 }
 
 // Another client may have saved new defaults since this client loaded.
-function useTransferDefaults(fail: (error: string) => void) {
+export function useTransferDefaults(fail: (error: string) => void) {
   const [options, setOptions] = useState<TransferOptions>();
   useEffect(() => {
     const closed = new AbortController();

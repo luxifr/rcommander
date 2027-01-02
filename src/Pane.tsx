@@ -2,7 +2,7 @@ import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, typ
 import {
   ArrowDown, ArrowUp, ArrowUpLeft, Check, ChevronRight, ChevronsUp,
   File, FileArchive, FileCode2, FileImage, FileMusic, FileText, Film, Folder,
-  FolderOpen, RefreshCw, Search, X,
+  FolderOpen, RefreshCw, Search, Upload, X,
 } from "lucide-react";
 import { address, type Entry, type Place, type Source } from "./model";
 import { TooltipTrigger } from "@ui-sdk/react/tooltip";
@@ -132,13 +132,44 @@ interface PaneProps {
   open: (item: Entry) => void;
   drop: (dest: Place, move: boolean) => void;
   drag: (items: Source[]) => void;
+  upload: (files: File[], folderCount: number) => void;
 }
 
-function PaneHeader({ pane: p, label, remotes }: { pane: PaneState; label: string; remotes: string[] }) {
+const carries = (e: DragEvent) => ["application/x-rcommander", "Files"].some(type => e.dataTransfer.types.includes(type));
+
+// The files in a drop from outside the app. Folders cannot be read as files.
+function dropped({ items }: DataTransfer) {
+  const files: File[] = [];
+  let folders = 0;
+  for (const item of Array.from(items)) {
+    if (item.webkitGetAsEntry()?.isDirectory) folders++;
+    else {
+      const file = item.getAsFile();
+      if (file) files.push(file);
+    }
+  }
+  return [files, folders] as const;
+}
+
+function UploadButton({ upload }: Pick<PaneProps, "upload">) {
+  const input = useRef<HTMLInputElement>(null);
+  return <>
+    <input type="file" multiple hidden ref={input} onChange={e => {
+      const files = Array.from(e.target.files ?? []);
+      // Lets the same files be chosen again.
+      e.target.value = "";
+      if (files.length) upload(files, 0);
+    }} />
+    <IconButton tip="Upload files" onClick={() => input.current!.click()}><Upload /></IconButton>
+  </>;
+}
+
+function PaneHeader({ pane: p, label, remotes, upload }: Pick<PaneProps, "pane" | "label" | "remotes" | "upload">) {
   return <header className="remote">
     <strong>{label}</strong>
     <EvaSelect label={`Remote ${label}`} value={p.place.remote} change={remote => p.go("", remote)}
       options={remotes.map(r => ({ value: r, label: `${r}:` }))} />
+    <UploadButton upload={upload} />
     <IconButton tip="Parent directory (Backspace)" disabled={!p.place.path} onClick={p.up}><ChevronsUp /></IconButton>
     <IconButton tip="Refresh (Ctrl+R)" onClick={p.refresh}><RefreshCw className={p.loading ? "spin" : ""} /></IconButton>
   </header>;
@@ -271,19 +302,26 @@ function Summary({ pane: { rows, selected } }: { pane: PaneState }) {
   </footer>;
 }
 
-export function Pane({ pane, label, active, activate, remotes, mobile, open, drag, drop, children, saveScroll }: PaneProps) {
+export function Pane({ pane, label, active, activate, remotes, mobile, open, drag, drop, upload, children, saveScroll }: PaneProps) {
   const [over, setOver] = useState(false);
   function allowDrop(e: DragEvent) {
-    if (!e.dataTransfer.types.includes("application/x-rcommander")) return;
+    if (!carries(e)) return;
     e.preventDefault();
     e.dataTransfer.dropEffect = e.shiftKey ? "move" : "copy";
     setOver(true);
   }
+  function release(e: DragEvent) {
+    e.preventDefault();
+    setOver(false);
+    if (!e.dataTransfer.types.includes("Files")) return drop(pane.place, e.shiftKey);
+    const [files, folders] = dropped(e.dataTransfer);
+    if (files.length || folders) upload(files, folders);
+  }
   return <section aria-label={`Pane ${label}`} className={`pane ${active ? "active" : ""} ${over ? "drop" : ""}`}
     onPointerDown={activate} onFocus={activate} onDragOver={allowDrop}
     onDragLeave={e => { if (!e.currentTarget.contains(e.relatedTarget as Node | null)) setOver(false); }}
-    onDrop={e => { e.preventDefault(); setOver(false); drop(pane.place, e.shiftKey); }}>
-    <PaneHeader pane={pane} label={label} remotes={remotes} />
+    onDrop={release}>
+    <PaneHeader pane={pane} label={label} remotes={remotes} upload={upload} />
     <PathBar pane={pane} label={label}>{children}</PathBar>
     <Columns pane={pane} />
     <Listing pane={pane} label={label} mobile={mobile} open={open} drag={drag} saveScroll={saveScroll} />

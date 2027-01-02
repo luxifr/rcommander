@@ -16,6 +16,10 @@ import { type Job } from "../src/model.ts";
 const proxy = (rclone: string, root: string) => `#!${process.execPath}
 const http = require("node:http"), fs = require("node:fs"), { spawn } = require("node:child_process");
 const args = process.argv.slice(2), i = args.indexOf("--rc-addr") + 1;
+if (!i) {
+  spawn(${JSON.stringify(rclone)}, args, { stdio: "inherit" }).on("exit", code => process.exit(code ?? 1));
+  return;
+}
 const front = args[i], socketPath = args[i] = front + ".real";
 const child = spawn(${JSON.stringify(rclone)}, args, { stdio: "inherit" });
 process.on("SIGTERM", () => { child.kill(); fs.rmSync(socketPath, { force: true }); process.exit(); });

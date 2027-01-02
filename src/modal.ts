@@ -24,6 +24,7 @@ interface Modals {
   Copy: Transfer;
   Move: Transfer;
   Delete: { sources: Source[] };
+  Upload: { place: Place; files: File[]; folderCount: number };
 }
 export type Title = keyof Modals;
 export type Modal<T extends Title = Title> = { [K in T]: { title: K } & Modals[K] }[T];
@@ -48,6 +49,7 @@ export interface App {
   preview: (change: Partial<Settings>) => void;
   refresh: () => void;
   unmark: () => void;
+  upload: (files: File[], place: Place, overwrite: boolean) => void;
 }
 export interface DialogProps<T extends Title> { modal: Modal<T>; app: App }
 

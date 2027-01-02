@@ -7,6 +7,7 @@ import { ClearHistoryDialog, HistoryDialog, RetryAllDialog, RetryDialog, StopAll
 import { keys, type App, type DialogProps, type Modal, type Title } from "./modal";
 import type { Config } from "./model";
 import { SettingsForm } from "./Settings";
+import { UploadDialog } from "./UploadDialog";
 
 function HelpDialog({ app }: DialogProps<"Help">) {
   return <Help mobile={app.mobile} actions={Object.entries(keys)} />;
@@ -32,6 +33,7 @@ const contents: { [T in Title]: ComponentType<DialogProps<T>> } = {
   Copy: TransferDialog,
   Move: TransferDialog,
   Delete: DeleteDialog,
+  Upload: UploadDialog,
 };
 
 export function ModalDialog({ modal, app }: { modal: Modal; app: App }) {

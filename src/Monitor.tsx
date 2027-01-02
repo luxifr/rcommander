@@ -5,7 +5,7 @@ import { Activity, AlertTriangle, Check, ChevronDown, ChevronUp, RotateCw, Squar
 import { Toggle } from "@ui-sdk/react/toggle";
 import { EvaCheckbox } from "./controls";
 import { EvaProgress } from "./components/evangelion/progress";
-import { address, basename, isActive, isFlagged, isRetryable, retryable, type Job, type Place, type Stats, type TransferFile } from "./model";
+import { address, basename, isActive, isFlagged, isRetryable, isUnfinished, retryable, type Job, type Place, type Stats, type TransferFile } from "./model";
 import { api, bytes, formatEta, useHistory, useMobile, type useJobs } from "./client";
 
 type Feed = ReturnType<typeof useJobs>;
@@ -314,7 +314,7 @@ function HistoryEntry({ job, retried, tooltip, stop, ack, retry }: {
       {isRetryable(job) && (retried ? <span>Retried</span> :
         <button className="eu-btn" onClick={() => retry(job)}><RotateCw /> <span className="label">Retry</span></button>)}
     </JobLine>
-    {isRetryable(job) && !!job.errors.length && <Report id={job.id} error={job.errors[0]} />}
+    {isUnfinished(job) && !!job.errors.length && <Report id={job.id} error={job.errors[0]} />}
   </article>;
 }
 

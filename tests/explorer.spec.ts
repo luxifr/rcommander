@@ -1255,3 +1255,43 @@ test("download saves the file under the cursor and is off for folders", async ({
   expect(new URL(saved.url()).searchParams.get("path")).toBe("one.txt");
   await expect(button).toBeEnabled();
 });
+
+test("upload lists what is already there and sends only what was agreed", async ({ page }) => {
+  const sent: string[] = [];
+  await page.route("**/api/upload?*", route => {
+    sent.push(new URL(route.request().url()).searchParams.get("path")!);
+    return route.fulfill({ json: { state: "done" } });
+  });
+  await page.goto("/");
+  const pane = page.getByRole("region", { name: "Pane A" });
+  const files = ["one.txt", "folder", "new.txt"].map(name => ({ name, mimeType: "text/plain", buffer: Buffer.from(name) }));
+  await pane.locator("input[type=file]").setInputFiles(files);
+  const dialog = page.getByRole("dialog", { name: "Upload" });
+  await expect(dialog).toContainText("1 of 3 files to upload");
+  await expect(dialog).toContainText("existing files will be skipped");
+  await expect(dialog).toContainText("a folder has the same name");
+  await dialog.getByRole("switch", { name: "Overwrite existing files" }).click();
+  await expect(dialog).toContainText("2 of 3 files to upload");
+  await dialog.getByRole("button", { name: "Confirm Upload" }).click();
+  await expect.poll(() => sent).toEqual(["one.txt", "new.txt"]);
+  await expect(dialog).toBeHidden();
+});
+
+test("files dropped on a pane are offered for upload, and a refusal is shown", async ({ page }) => {
+  await page.route("**/api/upload?*", route => route.fulfill({ status: 409, json: { error: "Already exists" } }));
+  await page.goto("/");
+  const pane = page.getByRole("region", { name: "Pane B" });
+  await expect(pane).toBeVisible();
+  const dataTransfer = await page.evaluateHandle(() => {
+    const transfer = new DataTransfer();
+    transfer.items.add(new File(["content"], "dropped.txt"));
+    return transfer;
+  });
+  await pane.dispatchEvent("drop", { dataTransfer });
+  const dialog = page.getByRole("dialog", { name: "Upload" });
+  await expect(dialog).toContainText("To · Archive:/");
+  await dialog.getByRole("button", { name: "Confirm Upload" }).click();
+  const alert = page.getByRole("alert").filter({ hasText: "dropped.txt: Already exists" });
+  await alert.getByRole("button", { name: "Dismiss" }).click();
+  await expect(alert).toBeHidden();
+});
