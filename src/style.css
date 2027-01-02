@@ -288,6 +288,8 @@ summary, dt { color: var(--hot); }
 pre { font: inherit; white-space: pre-wrap; padding: 12px; background: var(--soft); }
 dl div { display: grid; grid-template-columns: 1fr 1fr; }
 dd { margin: 0; }
+.host-alert { flex: none; }
+.host-alert .eu-alert-desc { margin-bottom: 8px; }
 .settings fieldset { border: 1px solid var(--line); margin: 0 0 14px; padding: 2px 12px 6px; min-width: 0; }
 .settings legend { color: var(--hot); font: 700 1.1em/1.1 var(--eva-telop); letter-spacing: .045em; text-transform: uppercase; padding: 0 6px; }
 .setting { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.5fr); align-items: center; gap: 4px 14px; min-height: 42px; padding: 5px 0; }

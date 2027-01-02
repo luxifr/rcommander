@@ -7,7 +7,7 @@ const GiB = 1024 ** 3;
 const MiB = 1024 ** 2;
 const values = {
   theme: "original", accent: "", glow: true, sound: false, density: "auto", fontSize: 15, historyWidth: 900,
-  leftRemote: "", rightRemote: "", showHidden: true, parallelJobs: 2, transfers: 4, retries: 3, overwrite: false, pollMs: 30000,
+  leftRemote: "", rightRemote: "", showHidden: true, parallelJobs: 2, transfers: 4, retries: 3, overwrite: false, pollMs: 30000, allowedHosts: "localhost",
 };
 const listings = {
   "NAS:": [["Backups"], ["Documents"], ["Music"], ["Photos"]],

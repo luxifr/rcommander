@@ -2,6 +2,18 @@ import { z } from "zod";
 
 export const transfersRange = { min: 1, max: 64 };
 
+// A host name or IP address as browsers send it, without the port. Empty if it is neither.
+export function hostname(value: string) {
+  const host = value.split(":").length > 2 && !value.startsWith("[") ? `[${value}]` : value;
+  if (/[\s/\\?#@*]/.test(host)) return "";
+  try {
+    return new URL(`http://${host}`).hostname;
+  } catch {
+    return "";
+  }
+}
+export const hostList = (value: string) => value.split(",").map(host => host.trim()).filter(Boolean);
+
 export const settings = z.strictObject({
   theme: z.enum(["original", "modern", "mono"]),
   accent: z.string().regex(/^$|^#[\da-fA-F]{6}$/, "Use #RRGGBB or leave blank"),
@@ -18,6 +30,8 @@ export const settings = z.strictObject({
   retries: z.int().min(1).max(10),
   overwrite: z.boolean(),
   pollMs: z.int().min(500).max(30000),
+  allowedHosts: z.string().refine(value => hostList(value).every(hostname),
+    "Use host names or IP addresses, separated by commas"),
 });
 export type Settings = z.infer<typeof settings>;
 export type Key = keyof Settings;
@@ -25,6 +39,7 @@ export const defaults: Settings = {
   theme: "original", accent: "", glow: true, sound: false,
   density: "auto", fontSize: 15, historyWidth: 900, leftRemote: "", rightRemote: "",
   showHidden: true, parallelJobs: 1, transfers: 4, retries: 3, overwrite: false, pollMs: 1500,
+  allowedHosts: "",
 };
 export const keys = Object.keys(defaults) as Key[];
 export const envName = (key: Key) => `RCMD_${key.replace(/[A-Z]/g, c => `_${c}`).toUpperCase()}`;

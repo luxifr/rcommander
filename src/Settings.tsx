@@ -4,7 +4,7 @@ import { envName, keys, settings, transfersRange, type Config, type Key, type Se
 import { EvaSegments, EvaSelect, EvaSlider, EvaSwitch, type Option, type Range } from "./controls";
 import { TipButton, TipProvider } from "./Tip";
 
-const groups = ["Appearance", "Browsing", "Transfers", "Monitoring"] as const;
+const groups = ["Appearance", "Browsing", "Transfers", "Monitoring", "Security"] as const;
 interface Field {
   group: typeof groups[number];
   label: string;
@@ -41,6 +41,8 @@ const fields: Record<Key, Field> = {
   pollMs: { group: "Monitoring", label: "Refresh interval", hint: "Milliseconds between progress updates.",
     range: { min: 500, max: 30000, step: 500, format: n => `${n / 1000} s` } },
   sound: { group: "Monitoring", label: "Sound cues", hint: "Play sounds for actions and failed transfers." },
+  allowedHosts: { group: "Security", label: "Allowed hosts",
+    hint: "Host names this server answers to, separated by commas. localhost always works. Empty allows every host." },
 };
 
 export function SettingsForm({ config, save, preview, remotes, busy }: {
@@ -66,6 +68,10 @@ export function SettingsForm({ config, save, preview, remotes, busy }: {
       <Input className="eu-input" aria-label={label} placeholder="Theme default" spellCheck={false}
         disabled={pinned} value={value} onValueChange={change} />
       <InputClear className="eu-input-clear" aria-label="Use the theme's accent">Reset</InputClear>
+    </InputGroup>;
+    if (key === "allowedHosts") return <InputGroup className="eu-input-group">
+      <Input className="eu-input" aria-label={label} placeholder="All hosts" spellCheck={false} autoCapitalize="none"
+        disabled={pinned} value={value} onValueChange={change} />
     </InputGroup>;
     return <EvaSelect {...common} value={value} options={[{ value: "", label: "Automatic" },
       ...Array.from(new Set([...remotes, value])).filter(Boolean).map(name => ({ value: name, label: name }))]} />;
