@@ -114,6 +114,7 @@ jobs:
           echo "directory=$source_dir" >> "$GITHUB_OUTPUT"
 
       - name: Prepare release-note prompt
+        id: release_prompt
         if: steps.main.outputs.on_main == 'true'
         env:
           TAG: ${{ steps.version.outputs.tag }}
@@ -199,6 +200,7 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           TAG: ${{ steps.version.outputs.tag }}
           NOTES_FILE: ${{ steps.release_notes.outputs.notes_file }}
+          TITLE: ${{ steps.release_prompt.outputs.title }}
           ASSETS_DIR: ${{ runner.temp }}/release-assets
         shell: bash
         run: |
@@ -219,11 +221,11 @@ jobs:
               echo "A published GitHub Release already exists for $TAG; refusing to replace it." >&2
               exit 1
             fi
-            gh release edit "$TAG" --draft --title "RCommander $TAG" --notes-file "$NOTES_FILE"
+            gh release edit "$TAG" --draft --title "$TITLE" --notes-file "$NOTES_FILE"
             gh release upload "$TAG" "${release_assets[@]}" --clobber
           else
             gh release create "$TAG" --draft --verify-tag \
-              --title "RCommander $TAG" \
+              --title "$TITLE" \
               --notes-file "$NOTES_FILE" \
               "${release_assets[@]}"
           fi

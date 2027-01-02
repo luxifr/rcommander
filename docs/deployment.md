@@ -14,7 +14,7 @@ The GitHub Actions workflow publishes stable SemVer tags such as `v1.2.3` to
 Docker Hub as `<namespace>/rcommander:v1.2.3`. For commits reachable from
 `main`, it also publishes `:v1` and `:latest`; other tagged commits get only
 their version-specific tag. Main releases also create a GitHub Release with
-documentation-based release notes, a compressed Docker image, a source archive,
+user-focused release notes, a compressed Docker image, a source archive,
 and a CycloneDX SBOM. The GitHub Release is drafted before the Docker Hub push
 and published only after the push succeeds.
 

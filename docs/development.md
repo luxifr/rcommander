@@ -62,8 +62,9 @@ sh scripts/check-updates.sh
 
 Pushing a stable `vMAJOR.MINOR.PATCH` tag on `main` runs
 `.github/workflows/publish-image.yml`. For main-branch releases, the workflow
-compares the tagged `README.md` and Markdown under `docs/` with the previous
-stable release and uses Copilot CLI to draft customer-facing notes. It builds
+gives Copilot CLI the commit messages and diff since the previous stable release
+to draft notes for the people who run RCommander. The release title says whether
+it is a fix, feature or major release, based on the version number. It builds
 the Docker image from the tagged source, generates the CycloneDX SBOM with the
 pinned Trivy version, and creates source and compressed image archives. These
 assets and the notes are added to a GitHub Release draft before the image is
@@ -73,7 +74,7 @@ the push fails, the release remains a draft.
 The workflow uses `GITHUB_TOKEN` with `contents: write` for releases and
 `copilot-requests: write` for Copilot CLI, plus the existing `DOCKERHUB_IMAGE`
 Actions variable and `DOCKERHUB_USERNAME` and `DOCKERHUB_TOKEN` secrets. The
-Copilot CLI receives only the release-tag metadata and documentation diff; tool
+Copilot CLI receives only the release tags, commit messages and diff; tool
 use and repository custom instructions are disabled. No Copilot PAT or AI
 provider secret is needed. In this personal repository, Copilot usage is billed
 to the repository owner's Copilot seat. Tags not on `main` retain the existing
