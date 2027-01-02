@@ -1295,3 +1295,60 @@ test("files dropped on a pane are offered for upload, and a refusal is shown", a
   await alert.getByRole("button", { name: "Dismiss" }).click();
   await expect(alert).toBeHidden();
 });
+
+const pixel = Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR4nGNgYGD4DwABBAEAX+XDzQAAAABJRU5ErkJggg==", "base64");
+
+async function preview(page: Page, name: string, size = 10) {
+  await page.route("**/api/list", route => route.fulfill({ json: [{
+    remote: route.request().postDataJSON().remote, path: name, name, dir: false, size, modified: "2026-01-01T12:00:00Z",
+  }] }));
+  await page.goto("/");
+  await page.getByRole("region", { name: "Pane A" }).getByRole("button", { name, exact: true }).dblclick();
+  return page.getByRole("dialog", { name: "View" });
+}
+
+test("a large image is only loaded when asked for", async ({ page }) => {
+  let loads = 0;
+  await page.route("**/api/preview?*", route => { loads++; return route.fulfill({ body: pixel, contentType: "image/png" }); });
+  const dialog = await preview(page, "photo.png", 30 * 1024 * 1024);
+  await expect(dialog).toContainText("This image is 30.0 MiB.");
+  expect(loads).toBe(0);
+  await dialog.getByRole("button", { name: "Show it" }).click();
+  await expect(dialog.getByRole("img", { name: "photo.png" })).toBeVisible();
+});
+
+for (const name of ["broken.heic", "broken.mkv", "broken.mp3"]) {
+  test(`a download is offered when the browser cannot show ${name}`, async ({ page }) => {
+    await page.route("**/api/preview?*", route => route.fulfill({ body: "nonsense" }));
+    const dialog = await preview(page, name);
+    await expect(dialog).toContainText("This browser cannot show this file.");
+    await expect(dialog.getByRole("button", { name: "Download" }).first()).toBeVisible();
+  });
+}
+
+for (const supported of [true, false]) {
+  test(`a PDF is ${supported ? "shown" : "offered for download"} as the browser allows`, async ({ page }) => {
+    await page.addInitScript(value => Object.defineProperty(navigator, "pdfViewerEnabled", { get: () => value }), supported);
+    await page.route("**/api/preview?*", route => route.fulfill({ body: "%PDF-1.4", contentType: "application/pdf" }));
+    const dialog = await preview(page, "paper.pdf");
+    await expect(dialog.locator("iframe")).toHaveCount(supported ? 1 : 0);
+    await expect(dialog.getByRole("link", { name: "Open in a new tab" })).toHaveCount(supported ? 1 : 0);
+    if (!supported) await expect(dialog).toContainText("cannot show PDF files");
+  });
+}
+
+test("a cut-off text can be loaded further, and binary files are not dumped", async ({ page }) => {
+  await page.route("**/api/view", route => {
+    const { limit } = route.request().postDataJSON();
+    return route.fulfill({ json: limit > 65536
+      ? { text: "everything", truncated: false, binary: false } : { text: "start", truncated: true, binary: false } });
+  });
+  const dialog = await preview(page, "log.txt");
+  await expect(dialog).toContainText("Only the first 64.0 KiB are shown.");
+  await dialog.getByRole("button", { name: "Load more" }).click();
+  await expect(dialog.locator("pre")).toHaveText("everything");
+  await page.route("**/api/view", route => route.fulfill({ json: { text: "", truncated: false, binary: true } }));
+  await dialog.getByRole("button", { name: "Close (Esc)" }).click();
+  await page.getByRole("region", { name: "Pane A" }).getByRole("button", { name: "log.txt", exact: true }).dblclick();
+  await expect(dialog).toContainText("not a text file");
+});

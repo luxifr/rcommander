@@ -44,7 +44,7 @@ test("bookmarks are validated, replaced by location and kept across restarts", a
 test("files can be viewed and copied, but unsafe requests are rejected", async t => {
   const { root, api, until } = await setup(t);
   writeFileSync(join(root, "from", file.path), "original");
-  assert.equal(await api("view", file), "original");
+  assert.deepEqual(await api("view", file), { text: "original", truncated: false, binary: false });
   await assert.rejects(api("delete", [{ ...file, path: "" }]));
   await assert.rejects(api("list", { ...file, path: "../" }));
   await assert.rejects(api("list", { ...file, remote: "unknown" }));
@@ -316,4 +316,41 @@ test("a restart removes what an interrupted upload left behind", async t => {
   for (let n = 0; n < 100 && readdirSync(join(root, "to")).length; n++) await wait(100);
   assert.deepEqual(readdirSync(join(root, "to")), []);
   assert.equal((await api("jobs"))[0].state, "failed");
+});
+
+test("text previews are limited, decoded and recognise binary files", async t => {
+  const { root, api } = await setup(t);
+  const view = async (content: string | Buffer, limit?: number) => {
+    writeFileSync(join(root, "from/file"), content);
+    return api("view", { remote: "from", path: "file", dir: false, limit });
+  };
+  const shown = (text: string, truncated = false) => ({ text, truncated, binary: false });
+  assert.deepEqual(await view(""), shown(""));
+  assert.deepEqual(await view("abcdef", 6), shown("abcdef"));
+  assert.deepEqual(await view("abcdef", 5), shown("abcde", true));
+  // The limit falls inside the second character.
+  assert.deepEqual(await view("aé", 2), shown("a", true));
+  assert.deepEqual(await view(Buffer.from("\ufeffwide", "utf16le")), shown("wide"));
+  assert.deepEqual(await view(Buffer.from([1, 0, 2])), { text: "", truncated: false, binary: true });
+  assert.equal((await view("x".repeat(100000))).text.length, 65536);
+  await assert.rejects(view("x", 5 * 1024 * 1024));
+});
+
+test("only known media types are served for showing, and without running scripts", async t => {
+  const { root, port } = await setup(t);
+  for (const name of ["a.SVG", "b.pdf", "c.mp4", "d.html"]) writeFileSync(join(root, "from", name), "0123456789");
+  const get = (name: string, headers = {}) =>
+    fetch(`http://127.0.0.1:${port}/api/preview?${new URLSearchParams({ remote: "from", path: name })}`, { headers });
+  const svg = await get("a.SVG");
+  assert.equal(svg.headers.get("content-type"), "image/svg+xml");
+  assert.equal(svg.headers.get("content-disposition"), "inline");
+  assert.match(svg.headers.get("content-security-policy")!, /^sandbox;/);
+  assert.equal(svg.headers.get("x-content-type-options"), "nosniff");
+  assert.equal(svg.headers.get("cross-origin-resource-policy"), "same-origin");
+  const pdf = await get("b.pdf");
+  assert.deepEqual([pdf.headers.get("content-type"), pdf.headers.get("content-security-policy")], ["application/pdf", null]);
+  const part = await get("c.mp4", { Range: "bytes=4-" });
+  assert.deepEqual([part.status, part.headers.get("content-type"), await part.text()], [206, "video/mp4", "456789"]);
+  assert.equal((await get("d.html")).status, 415);
+  assert.equal((await get("missing.png")).status, 404);
 });

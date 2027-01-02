@@ -28,6 +28,20 @@ from the source.
 
 Use the app's Help panel for controls and shortcuts.
 
+## Preview
+
+Open a file with a double-click, a tap or F3.
+
+- Images, video and audio are shown or played if your browser supports the
+  format. Video and audio stream from the remote and can be seeked where the
+  remote allows it. Images over 25 MiB are loaded only when you ask.
+- PDF files are shown if your browser has a viewer for them. Some phone
+  browsers show only the first page; **Open in a new tab** may do better.
+- Other files are shown as text: the first 64 KiB, with **Load more** up to
+  4 MiB. HTML appears as its source. Binary files are not shown.
+
+Where a file cannot be shown, download it instead.
+
 ## Upload
 
 Use the upload button above a pane, or drop files from your computer onto it.

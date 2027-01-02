@@ -74,6 +74,27 @@ export const transfer = z.object({
 export type Place = z.infer<typeof location>;
 export type Source = z.infer<typeof source>;
 export type Transfer = z.infer<typeof transfer>;
+// The files a browser may be able to show, by extension. Everything else is
+// previewed as text. Whether a format really plays is up to the browser.
+const mediaTypes: Record<string, string> = {
+  apng: "image/apng", avif: "image/avif", bmp: "image/bmp", gif: "image/gif", heic: "image/heic",
+  ico: "image/x-icon", jpeg: "image/jpeg", jpg: "image/jpeg", png: "image/png", svg: "image/svg+xml",
+  tif: "image/tiff", tiff: "image/tiff", webp: "image/webp",
+  avi: "video/x-msvideo", m4v: "video/mp4", mkv: "video/x-matroska", mov: "video/quicktime", mp4: "video/mp4",
+  ogv: "video/ogg", webm: "video/webm",
+  aac: "audio/aac", flac: "audio/flac", m4a: "audio/mp4", mp3: "audio/mpeg", oga: "audio/ogg",
+  ogg: "audio/ogg", opus: "audio/ogg", wav: "audio/wav",
+  pdf: "application/pdf",
+};
+export function mediaType(path: string) {
+  const extension = path.slice(path.lastIndexOf(".") + 1).toLowerCase();
+  return Object.hasOwn(mediaTypes, extension) ? mediaTypes[extension] : undefined;
+}
+
+// How much of a text file the preview reads at first, and at most.
+export const textLimit = { first: 64 * 1024, most: 4 * 1024 * 1024 };
+export interface TextPreview { text: string; truncated: boolean; binary: boolean }
+
 export const join = (path: string, name: string) => path ? `${path}/${name}` : name;
 export const address = (item: Place) => `${item.remote}:${item.path}`;
 export const basename = (item: Place) => item.path.split("/").at(-1)!;
