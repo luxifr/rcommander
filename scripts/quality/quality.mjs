@@ -190,4 +190,5 @@ async function main(args) {
 }
 
 process.exitCode = await main(process.argv.slice(2));
-console.log(process.exitCode ? "Quality gate failed" : "Quality gate passed");
+// Recording releases reports for itself.
+if (process.argv[2] !== "--releases") console.log(process.exitCode ? "Quality gate failed" : "Quality gate passed");
