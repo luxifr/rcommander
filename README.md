@@ -3,6 +3,9 @@
 A two-pane web client for [rclone](https://rclone.org/), built on [Evangelion
 UI](https://www.ff.bio/ui/evangelion).
 
+[![CI](https://github.com/luxifr/rcommander/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/luxifr/rcommander/actions/workflows/ci.yml)
+[![Publish Docker image](https://github.com/luxifr/rcommander/actions/workflows/publish-image.yml/badge.svg)](https://github.com/luxifr/rcommander/actions/workflows/publish-image.yml)
+
 <p>
   <img src="docs/images/desktop.png" width="75%" alt="Desktop: two panes side by side with three marked files and a folder copy in progress below">
   <img src="docs/images/mobile.png" width="21.6%" alt="Phone: one pane with two marked items and the same copy in progress">
