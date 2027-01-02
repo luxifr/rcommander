@@ -1,21 +1,28 @@
 import { spawnSync } from "node:child_process";
-import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, relative } from "node:path";
 import { ESLint } from "eslint";
 import madge from "madge";
 import { compare, weigh } from "./compare.mjs";
+import { buildRecord, metrics, recordName } from "./record.mjs";
+import { measureSizes, readCommit } from "./stats.mjs";
 
 const baselineFile = "scripts/quality/baseline.json";
+const configFile = "scripts/quality/eslint.config.mjs";
+const historyDir = ".quality/history";
 
-async function findCycles() {
+async function analyzeImports() {
   const graph = await madge("src", { fileExtensions: ["ts", "tsx"], tsConfig: "tsconfig.json" });
   if (!Object.keys(graph.obj()).length) throw new Error("No modules found for the import check");
-  return graph.circular().map((path) => path.join(" > "));
+  const imports = Object.fromEntries(
+    Object.entries(graph.obj()).map(([file, used]) => [`src/${file}`, used.map((name) => `src/${name}`)]),
+  );
+  return { cycles: graph.circular().map((path) => path.join(" > ")), imports };
 }
 
 async function lint() {
-  const eslint = new ESLint({ overrideConfigFile: "scripts/quality/eslint.config.mjs" });
+  const eslint = new ESLint({ overrideConfigFile: configFile });
   const totals = {};
   const findings = [];
   for (const { filePath, messages } of await eslint.lintFiles(["src"])) {
@@ -33,9 +40,49 @@ async function lint() {
   return { totals, findings };
 }
 
+// With the lowest limit each rule accepts, nearly every function reports what it measures.
+async function measureFunctions() {
+  const limits = { complexity: 0, "sonarjs/cognitive-complexity": 0, "max-lines-per-function": 1 };
+  const rules = Object.fromEntries(Object.entries(limits).map(([rule, limit]) => [rule, ["error", limit]]));
+  const eslint = new ESLint({ overrideConfigFile: configFile, overrideConfig: { files: ["src/**/*.{ts,tsx}"], rules } });
+  const values = {};
+  for (const { filePath, messages } of await eslint.lintFiles(["src"])) {
+    const measured = {};
+    for (const message of messages) {
+      const name = metrics[message.ruleId];
+      if (name) (measured[name] ??= []).push(weigh(message) + limits[message.ruleId]);
+    }
+    // Every function has a complexity, but those of one line are within the length limit.
+    const { complexity = [], functionLines = [] } = measured;
+    const short = Array(complexity.length - functionLines.length).fill(1);
+    if (complexity.length) measured.functionLines = [...functionLines, ...short];
+    values[relative(process.cwd(), filePath)] = measured;
+  }
+  return values;
+}
+
+// Reads the line and branch counts of each file, and of all of them.
+function readCoverage(report) {
+  const files = {};
+  const totals = { LH: 0, LF: 0, BRH: 0, BRF: 0 };
+  let counts;
+  for (const line of report.split("\n")) {
+    const [key, value] = line.split(/:(.*)/);
+    if (key === "SF") counts = files[relative(process.cwd(), value)] = {};
+    else if (Object.hasOwn(totals, key)) {
+      counts[key] = Number(value);
+      totals[key] += Number(value);
+    }
+  }
+  const percent = (hit, found) => (found ? Number(((100 * hit) / found).toFixed(2)) : 100);
+  const both = (c) => ({ lines: percent(c.LH, c.LF), branches: percent(c.BRH, c.BRF) });
+  return { ...both(totals), files: Object.fromEntries(Object.entries(files).map(([file, c]) => [file, both(c)])) };
+}
+
 function measureCoverage() {
   const dir = mkdtempSync(join(tmpdir(), "rcommander-quality-"));
   const report = join(dir, "lcov.info");
+  const results = join(dir, "junit.xml");
   try {
     const { status, error } = spawnSync(
       "npx",
@@ -44,22 +91,15 @@ function measureCoverage() {
         "--experimental-test-coverage", "--test-coverage-include=src/**",
         "--test-reporter=spec", "--test-reporter-destination=stdout",
         "--test-reporter=lcov", `--test-reporter-destination=${report}`,
+        "--test-reporter=junit", `--test-reporter-destination=${results}`,
         "tests/*.test.ts",
       ],
       { stdio: "inherit" },
     );
     if (error) throw error;
     if (status !== 0) return null;
-    const lines = readFileSync(report, "utf8").split("\n");
-    const sum = (key) =>
-      lines
-        .filter((line) => line.startsWith(`${key}:`))
-        .reduce((total, line) => total + Number(line.slice(key.length + 1)), 0);
-    const percent = (hit, found) => {
-      if (!sum(found)) throw new Error(`Coverage report has no ${found} data`);
-      return Number(((100 * sum(hit)) / sum(found)).toFixed(2));
-    };
-    return { lines: percent("LH", "LF"), branches: percent("BRH", "BRF") };
+    const tests = readFileSync(results, "utf8").match(/<testcase /g)?.length ?? 0;
+    return { ...readCoverage(readFileSync(report, "utf8")), tests };
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }
@@ -78,12 +118,47 @@ function summarize(title, rule, findings) {
   );
 }
 
+async function writeRecord({ commit, passed, cycles, imports, totals, coverage }) {
+  const { lines, branches, files, tests } = coverage;
+  const record = buildRecord({
+    commit,
+    recorded: new Date().toISOString(),
+    tools: { node: process.versions.node, eslint: ESLint.version },
+    passed,
+    cycles,
+    coverage: { lines, branches, files },
+    tests: { api: tests },
+    sizes: measureSizes(),
+    values: await measureFunctions(),
+    findings: totals,
+    imports,
+  });
+  const file = join(historyDir, recordName(commit));
+  mkdirSync(historyDir, { recursive: true });
+  writeFileSync(file, `${JSON.stringify(record, null, 2)}\n`);
+  console.log(`\nRecorded ${file}`);
+}
+
+function checkBaseline(current, findings) {
+  const { worse, better } = compare(JSON.parse(readFileSync(baselineFile, "utf8")), current);
+  list("Worse than the baseline:", worse);
+  list(
+    "All findings for those files and rules:",
+    findings.filter(({ key }) => worse.some((line) => line.startsWith(key))).map(({ text }) => text),
+  );
+  list("Better than the baseline; lock it in with sh scripts/quality.sh --update:", better);
+  console.log(`\nCoverage: ${current.coverage.lines}% lines, ${current.coverage.branches}% branches`);
+  return worse.length ? 1 : 0;
+}
+
 async function main(args) {
-  if (args.some((arg) => arg !== "--update")) {
-    console.error("Usage: sh scripts/quality.sh [--update]");
+  if (args.length > 1 || args.some((arg) => arg !== "--update" && arg !== "--record")) {
+    console.error("Usage: sh scripts/quality.sh [--update | --record]");
     return 2;
   }
-  const cycles = await findCycles();
+  // Fails early, before the slow part.
+  const commit = args.includes("--record") ? readCommit() : undefined;
+  const { cycles, imports } = await analyzeImports();
   const { totals, findings } = await lint();
   const coverage = measureCoverage();
   list("Circular imports (never allowed):", cycles);
@@ -93,22 +168,16 @@ async function main(args) {
   summarize("Cyclomatic complexity (limit 10)", "complexity", findings);
   summarize("Cognitive complexity (limit 15)", "sonarjs/cognitive-complexity", findings);
 
-  const current = { lint: totals, coverage };
+  const current = { lint: totals, coverage: { lines: coverage.lines, branches: coverage.branches } };
   if (args.includes("--update")) {
     writeFileSync(baselineFile, `${JSON.stringify(current, null, 2)}\n`);
     console.log(`\nWrote ${baselineFile}`);
     return 0;
   }
 
-  const { worse, better } = compare(JSON.parse(readFileSync(baselineFile, "utf8")), current);
-  list("Worse than the baseline:", worse);
-  list(
-    "All findings for those files and rules:",
-    findings.filter(({ key }) => worse.some((line) => line.startsWith(key))).map(({ text }) => text),
-  );
-  list("Better than the baseline; lock it in with sh scripts/quality.sh --update:", better);
-  console.log(`\nCoverage: ${coverage.lines}% lines, ${coverage.branches}% branches`);
-  return worse.length ? 1 : 0;
+  const status = checkBaseline(current, findings);
+  if (commit) await writeRecord({ commit, passed: !status, cycles, imports, totals, coverage });
+  return status;
 }
 
 process.exitCode = await main(process.argv.slice(2));
