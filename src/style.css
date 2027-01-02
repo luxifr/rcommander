@@ -149,6 +149,7 @@ main { flex: 1; min-height: 0; display: grid; grid-template-columns: repeat(2, m
 .file.even { background: color-mix(in srgb, var(--eu-ink) 2.2%, transparent); }
 .file button { height: 100%; }
 .file .item { gap: 9px; padding-right: 6px; }
+.file .dir-size { font-size: .93em; color: inherit; }
 .item svg { width: 1.07em; height: 1.07em; }
 .file > span, .file time { font-size: .93em; color: var(--eu-muted); }
 .file > span { color: var(--eu-ink); }

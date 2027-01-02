@@ -99,6 +99,8 @@ export const join = (path: string, name: string) => path ? `${path}/${name}` : n
 export const address = (item: Place) => `${item.remote}:${item.path}`;
 export const basename = (item: Place) => item.path.split("/").at(-1)!;
 export interface Entry extends Source { name: string; size: number; modified: string }
+// Everything inside a folder. Some remotes do not know the size of every file.
+export interface FolderSize { count: number; bytes: number; sizeless?: number }
 export interface ActiveFile { name: string; size: number; bytes: number }
 export interface TransferFile extends ActiveFile {
   state: "pending" | "active" | "done" | "failed";

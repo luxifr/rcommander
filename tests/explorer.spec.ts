@@ -1352,3 +1352,20 @@ test("a cut-off text can be loaded further, and binary files are not dumped", as
   await page.getByRole("region", { name: "Pane A" }).getByRole("button", { name: "log.txt", exact: true }).dblclick();
   await expect(dialog).toContainText("not a text file");
 });
+
+test("folder sizes are counted on request", async ({ page }) => {
+  await page.route("**/api/size", route => route.fulfill({ json: { count: 3, bytes: 2048 } }));
+  await page.goto("/");
+  const pane = page.getByRole("region", { name: "Pane A" });
+  const size = pane.getByRole("button", { name: "Size of folder" });
+  await expect(size).toHaveText("<DIR>");
+  await size.click();
+  await expect(size).toHaveText("2.0 KiB");
+  await expect(size).toHaveAttribute("title", "3 files");
+  // Refreshing forgets it, and F3 counts again without opening the folder.
+  await pane.getByRole("button", { name: /Refresh/ }).click();
+  await expect(size).toHaveText("<DIR>");
+  await page.keyboard.press("F3");
+  await expect(size).toHaveText("2.0 KiB");
+  await expect(pane.getByRole("button", { name: "Size of folder" })).toBeVisible();
+});

@@ -1,11 +1,12 @@
 import { spawn, type ChildProcess } from "node:child_process";
+import { randomUUID } from "node:crypto";
 import { existsSync, mkdtempSync, rmdirSync, rmSync } from "node:fs";
 import { request, type IncomingHttpHeaders, type IncomingMessage } from "node:http";
 import { tmpdir } from "node:os";
 import { join as diskPath } from "node:path";
 import { finished, type Readable } from "node:stream";
 import { setTimeout as wait } from "node:timers/promises";
-import { address, basename, join, type ActiveFile, type Entry, type Job, type Place, type Stats, type TransferFile } from "./model.ts";
+import { address, basename, join, type ActiveFile, type Entry, type FolderSize, type Job, type Place, type Stats, type TransferFile } from "./model.ts";
 
 let socketPath: string;
 // rclone processes that are receiving an upload.
@@ -133,11 +134,30 @@ export async function list(place: Place): Promise<Entry[]> {
   }));
 }
 
+// Walking a large folder can outlast a single request to rclone, so this one is
+// polled. Giving up on it stops the walk.
+export async function folderSize(place: Place, signal: AbortSignal): Promise<FolderSize> {
+  const group = `size-${randomUUID()}`;
+  const { jobid } = await rc<{ jobid: number }>("operations/size", { fs: address(place), _async: true, _group: group });
+  try {
+    for (let poll = 0; ; poll++) {
+      const status = await rc<Status>("job/status", { jobid }, signal);
+      if (status.finished) {
+        if (!status.success) throw new RcError(status.error);
+        return status.output as FolderSize;
+      }
+      await wait(poll === 0 ? 50 : 500, undefined, { signal });
+    }
+  } finally {
+    if (signal.aborted) await rc("job/stop", { jobid }).catch(() => {});
+  }
+}
+
 interface Status {
   finished: boolean;
   success: boolean;
   error: string;
-  output?: { error?: string[]; differ?: string[] };
+  output?: Partial<FolderSize> & { error?: string[]; differ?: string[] };
 }
 
 async function inventory(source: Place, signal: AbortSignal) {

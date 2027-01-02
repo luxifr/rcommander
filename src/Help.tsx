@@ -14,6 +14,8 @@ function Desktop() {
     <p>Copy and Move send the marked files to the folder in the opposite pane. You can also drag them across to copy, or hold Shift to move.</p>
     <h3>Preview</h3>
     <p>Press F3 to preview a file. Images, video, audio and PDF files are shown if your browser supports them.</p>
+    <h3>Folder sizes</h3>
+    <p>Click a folder's &lt;DIR&gt; or press F3 on it to count what it holds.</p>
     <h3>Upload</h3>
     <p>Use the upload button above a pane, or drop files from your computer onto it. Keep the tab open until it finishes.</p>
     <h3>Download</h3>
@@ -26,7 +28,7 @@ function Desktop() {
 function Mobile() {
   return <>
     <h3>Browse</h3>
-    <p>Tap a folder to open it or a file to preview it. Switch between the two locations with the A and B tabs.</p>
+    <p>Tap a folder to open it or a file to preview it. Tap a folder's &lt;DIR&gt; to count its size. Switch between the two locations with the A and B tabs.</p>
     <h3>Copy and move</h3>
     <p>Open the destination folder in one tab and the files in the other. Tick the files and folders, then tap Copy or Move to send them to the folder in the other tab.</p>
     <h3>Upload</h3>

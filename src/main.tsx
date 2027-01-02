@@ -215,9 +215,14 @@ function Commander({ initial, remotes }: { initial: Config; remotes: string[] })
     if (item.dir) pane.go(item.path);
     else show({ title: "View", item });
   }
+  // Enter already opens a folder, so viewing one counts its size instead.
+  function view(item: Entry) {
+    if (item.dir) current.measure(item);
+    else show({ title: "View", item });
+  }
   function invoke(action: Action) {
     if (isDisabled(action, explorer)) return;
-    if (action === "View") open(current, explorer.single!);
+    if (action === "View") view(explorer.single!);
     else if (action === "Download") download(explorer.single!);
     else show(modalFor(action, explorer));
   }

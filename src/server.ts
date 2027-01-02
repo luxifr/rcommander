@@ -8,7 +8,7 @@ import { upload } from "./upload.ts";
 import { acknowledge, clearHistory, Conflict, drain, enqueue, jobs, plan, recover, retry, revision, stop } from "./jobs.ts";
 import { bookmark, brief, filename, isFlagged, location, source, summarize, textLimit, transfer, type Job, type Place } from "./model.ts";
 import { preflight } from "./preflight.ts";
-import { list, remotes, rc, params, startDaemon } from "./rclone.ts";
+import { folderSize, list, remotes, rc, params, startDaemon } from "./rclone.ts";
 
 const app = express();
 app.disable("x-powered-by");
@@ -52,6 +52,18 @@ app.post("/api/list", async (req, res) => {
   const place = location.parse(req.body);
   await verify(place);
   res.json(await list(place));
+});
+app.post("/api/size", async (req, res) => {
+  const place = location.parse(req.body);
+  // Leaving the folder in the browser abandons the count.
+  const closed = new AbortController();
+  res.on("close", () => closed.abort());
+  try {
+    await verify(place);
+    res.json(await folderSize(place, closed.signal));
+  } catch (err) {
+    if (!closed.signal.aborted) throw err;
+  }
 });
 app.post("/api/view", async (req, res) => {
   const item = source.parse(req.body);
