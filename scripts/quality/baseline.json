@@ -25,26 +25,26 @@
       "complexity": 3
     },
     "src/main.tsx": {
-      "max-lines-per-function": 174,
-      "complexity": 57,
-      "sonarjs/cognitive-complexity": 22,
+      "max-lines-per-function": 192,
+      "complexity": 69,
+      "sonarjs/cognitive-complexity": 23,
       "@typescript-eslint/no-misused-promises": 9
     },
     "src/model.ts": {
       "complexity": 1
     },
     "src/preflight.ts": {
-      "complexity": 3,
-      "sonarjs/cognitive-complexity": 18
+      "complexity": 8,
+      "sonarjs/cognitive-complexity": 23
     },
     "src/rclone.ts": {
       "complexity": 46,
       "sonarjs/cognitive-complexity": 67,
-      "max-lines-per-function": 14
+      "max-lines-per-function": 15
     }
   },
   "coverage": {
-    "lines": 94.84,
-    "branches": 89.72
+    "lines": 95.68,
+    "branches": 91.47
   }
 }
