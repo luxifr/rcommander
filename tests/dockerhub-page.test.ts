@@ -30,3 +30,25 @@ test("leaves absolute URLs, anchors and code blocks alone", () => {
 test("rejects a page over Docker Hub's size limit, counted in bytes", () => {
   assert.throws(() => build("é".repeat(12_500)), /limit is 25000/);
 });
+
+const release = (tag_name: string, extra = {}) => ({ tag_name, name: `App ${tag_name}`, ...extra });
+const link = (tag: string) => `- [App ${tag}](https://github.com/owner/app/releases/tag/${tag})\n`;
+
+test("lists published releases, newest first, above More information", () => {
+  const page = buildDockerHubPage("# App\n\n## More information\n", "owner/app", "v0.10.0", [
+    release("v0.9.0"),
+    release("v0.10.0"),
+    release("v0.11.0", { draft: true }),
+    release("v0.12.0", { prerelease: true }),
+  ]);
+  assert.ok(page.endsWith(
+    `# App\n\n## Release Notes\n\n${link("v0.10.0")}${link("v0.9.0")}\n## More information\n`,
+  ));
+});
+
+test("appends the release notes when the README has no More information section", () => {
+  const page = buildDockerHubPage("# App\n", "owner/app", "v1.0.0", [release("v1.0.0", { name: "" })]);
+  assert.ok(page.endsWith(
+    "# App\n\n## Release Notes\n\n- [v1.0.0](https://github.com/owner/app/releases/tag/v1.0.0)\n\n",
+  ));
+});
