@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { request } from "node:http";
 import { join } from "node:path";
 import { setTimeout as wait } from "node:timers/promises";
@@ -215,4 +215,105 @@ test("a download that breaks off fails instead of ending early", async t => {
   writeFileSync(join(root, "cut"), "");
   const response = await fetch(downloadUrl(port, "big"));
   await assert.rejects(response.arrayBuffer());
+});
+
+let uploads = 0;
+const uploadId = () => String(++uploads).padStart(32, "0");
+
+function put(port: number, path: string, body: string, overwrite = false, id = uploadId()) {
+  const query = new URLSearchParams({ id, remote: "to", path, overwrite: String(overwrite) });
+  return fetch(`http://127.0.0.1:${port}/api/upload?${query}`, {
+    method: "PUT", headers: { "Content-Type": "application/octet-stream" }, body,
+  });
+}
+
+// Announces more than it sends, and then waits.
+function stalled(port: number, path: string, id = uploadId()) {
+  const query = new URLSearchParams({ id, remote: "to", path, overwrite: "true" });
+  const req = request({ port, host: "127.0.0.1", method: "PUT", path: `/api/upload?${query}`,
+    headers: { "Content-Type": "application/octet-stream", "Content-Length": 1000000 } });
+  req.on("error", () => {});
+  req.write("x".repeat(100000));
+  return req;
+}
+
+async function latest(api: (path: string) => Promise<Job[]>, ready: (job: Job) => unknown) {
+  for (let n = 0; n < 100; n++) {
+    const [job] = await api("jobs");
+    if (job && ready(job)) return job;
+    await wait(100);
+  }
+  throw new Error("Timeout");
+}
+
+test("uploads are stored, recorded, and replace files only when asked to", async t => {
+  const { root, port, api } = await setup(t);
+  const read = (name: string) => readFileSync(join(root, "to", name), "utf8");
+  assert.equal((await put(port, "new folder/a #?.txt", "first")).status, 200);
+  assert.equal(read("new folder/a #?.txt"), "first");
+  assert.equal((await put(port, "empty", "")).status, 200);
+  assert.equal(read("empty"), "");
+  assert.equal((await put(port, "new folder/a #?.txt", "second")).status, 409);
+  assert.equal(read("new folder/a #?.txt"), "first");
+  assert.equal((await put(port, "new folder/a #?.txt", "second", true)).status, 200);
+  assert.equal(read("new folder/a #?.txt"), "second");
+  assert.equal((await put(port, "new folder", "file", true)).status, 409);
+  assert.equal((await put(port, "../outside", "x")).status, 400);
+  assert.deepEqual(readdirSync(join(root, "to/new folder")), ["a #?.txt"]);
+  const jobs: Job[] = await api("jobs");
+  assert.deepEqual(jobs.map(j => [j.action, j.state]), Array(3).fill(["upload", "done"]));
+});
+
+test("uploads cannot be sent the way another website could send them", async t => {
+  const { port } = await setup(t);
+  const url = `http://127.0.0.1:${port}/api/upload?id=${uploadId()}&remote=to&path=a&overwrite=true`;
+  const form = new FormData();
+  form.set("file", new Blob(["x"]), "a");
+  assert.equal((await fetch(url, { method: "POST", body: form })).status, 415);
+  assert.equal((await fetch(url, { method: "PUT", body: "x" })).status, 415);
+  assert.equal((await fetch(url, { method: "POST", body: "x", headers: { "Content-Type": "application/octet-stream" } })).status, 415);
+});
+
+test("an upload that breaks off or is stopped leaves the existing file alone", async t => {
+  const { root, port, api, until } = await setup(t);
+  writeFileSync(join(root, "to/keep"), "original");
+  const unchanged = () => {
+    assert.deepEqual(readdirSync(join(root, "to")), ["keep"]);
+    assert.equal(readFileSync(join(root, "to/keep"), "utf8"), "original");
+  };
+  const cut = stalled(port, "keep");
+  const first = await latest(api, job => job.state === "running" && job.stats!.bytes > 0);
+  // Other work on the same path waits, and a second upload is refused.
+  const [removal] = await api("delete", [{ remote: "to", path: "keep", dir: false }]);
+  assert.equal((await api(`jobs/${removal}`)).state, "queued");
+  assert.equal((await put(port, "keep", "other", true)).status, 409);
+  await api(`jobs/${removal}/stop`, {});
+  cut.destroy();
+  const broken = await until(first.id, finished);
+  assert.equal(broken.state, "failed");
+  assert.match(broken.errors[0], /stopped sending/);
+  unchanged();
+  await assert.rejects(api(`jobs/${first.id}/retry`, {}), /Nothing to retry/);
+  const id = uploadId();
+  const halted = stalled(port, "keep", id);
+  const second = await latest(api, job => job.action === "upload" && job.state === "running");
+  await api(`jobs/${second.id}/stop`, {});
+  assert.equal((await until(second.id, finished)).state, "stopped");
+  halted.destroy();
+  // A browser that sends the stopped upload again is turned away.
+  assert.equal((await put(port, "keep", "resent", true, id)).status, 409);
+  unchanged();
+});
+
+test("a restart removes what an interrupted upload left behind", async t => {
+  const { root, port, api, restart } = await setup(t);
+  const req = stalled(port, "big");
+  await latest(api, job => job.stats!.bytes > 0);
+  for (let n = 0; n < 100 && !readdirSync(join(root, "to")).length; n++) await wait(100);
+  assert.equal(readdirSync(join(root, "to")).length, 1);
+  await restart();
+  req.destroy();
+  for (let n = 0; n < 100 && readdirSync(join(root, "to")).length; n++) await wait(100);
+  assert.deepEqual(readdirSync(join(root, "to")), []);
+  assert.equal((await api("jobs"))[0].state, "failed");
 });

@@ -288,6 +288,8 @@ summary, dt { color: var(--hot); }
 pre { font: inherit; white-space: pre-wrap; padding: 12px; background: var(--soft); }
 dl div { display: grid; grid-template-columns: 1fr 1fr; }
 dd { margin: 0; }
+.upload-status { flex: none; display: grid; gap: 5px; }
+.upload-status > div { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
 .host-alert { flex: none; }
 .host-alert .eu-alert-desc { margin-bottom: 8px; }
 .settings fieldset { border: 1px solid var(--line); margin: 0 0 14px; padding: 2px 12px 6px; min-width: 0; }

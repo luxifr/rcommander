@@ -92,7 +92,10 @@ export interface Stats {
 }
 export interface Job {
   id: string;
-  action: "copy" | "move" | "delete" | "rename";
+  // An upload's source is the file it writes. The browser sends the content.
+  action: "copy" | "move" | "delete" | "rename" | "upload";
+  // Where an upload collects the file before renaming it.
+  partial?: string;
   source: Source;
   target?: Place;
   state: "queued" | "running" | "done" | "failed" | "stopped";
@@ -116,7 +119,9 @@ export interface JobStatus {
 }
 export const isActive = (job: Job) => job.state === "queued" || job.state === "running";
 export const isFlagged = (job: Job) => job.state === "failed" && !job.acknowledged;
-export const isRetryable = (job: Job) => job.state === "failed" || job.state === "stopped";
+export const isUnfinished = (job: Job) => job.state === "failed" || job.state === "stopped";
+// Only the browser that sent an upload has its content.
+export const isRetryable = (job: Job) => isUnfinished(job) && job.action !== "upload";
 export function retryable(jobs: Job[]) {
   const retried = new Set(jobs.map(job => job.retryOf));
   return jobs.filter(job => isRetryable(job) && !retried.has(job.id));

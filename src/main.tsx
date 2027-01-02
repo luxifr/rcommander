@@ -12,6 +12,8 @@ import { keys, type Action, type Modal } from "./modal";
 import { ModalDialog } from "./ModalDialog";
 import { Monitor } from "./Monitor";
 import { HostAlert } from "./HostAlert";
+import { useUploads } from "./uploads";
+import { UploadStatus } from "./UploadStatus";
 import { useShortcuts } from "./shortcuts";
 import { IconButton, TipButton, TipProvider } from "./Tip";
 import "./style.css";
@@ -72,6 +74,19 @@ function useAppearance(opts: Settings) {
     shell.style.setProperty("--eu-accent", opts.accent);
     shell.dataset.density = opts.density;
   }, [opts]);
+}
+
+// A file dropped beside the panes would otherwise replace the app with it.
+function useRefuseFiles() {
+  useEffect(() => {
+    const refuse = (e: DragEvent) => { if (e.dataTransfer?.types.includes("Files")) e.preventDefault(); };
+    window.addEventListener("dragover", refuse);
+    window.addEventListener("drop", refuse);
+    return () => {
+      window.removeEventListener("dragover", refuse);
+      window.removeEventListener("drop", refuse);
+    };
+  }, []);
 }
 
 // The open dialog, and the request it is waiting for.
@@ -150,6 +165,7 @@ function Panes({ explorer: { panes, side, focus, saveScroll }, remotes, mobile, 
     <main>{panes.map((pane, i) => (!mobile || i === side) &&
       <Pane key={i} label={i ? "B" : "A"} pane={pane} active={i === side} activate={() => focus(i)} saveScroll={saveScroll}
         remotes={remotes} mobile={mobile} open={item => open(pane, item)}
+        upload={(files, folderCount) => show({ title: "Upload", place: pane.place, files, folderCount })}
         drag={items => { dragging.current = items; }} drop={(destination, move) => {
           if (dragging.current.length) show({ title: move ? "Move" : "Copy", sources: dragging.current, destination });
         }}>
@@ -185,6 +201,8 @@ function Commander({ initial, remotes }: { initial: Config; remotes: string[] })
   const feed = useJobs(opts.pollMs);
   const explorer = useExplorer(remotes, initial.values, opts, mobile);
   const { current, refresh } = explorer;
+  const uploads = useUploads(() => { feed.refresh(); refresh(); });
+  useRefuseFiles();
   const dialog = useModal(() => {
     setPreview(undefined);
     current.list.current?.focus();
@@ -212,10 +230,12 @@ function Commander({ initial, remotes }: { initial: Config; remotes: string[] })
     {!hostList(config.values.allowedHosts).length && <HostAlert config={config} saved={setConfig} />}
     <Panes explorer={explorer} remotes={remotes} mobile={mobile} open={open} show={show} />
     <Monitor feed={feed} expand={() => invoke("History")} stop={job => show({ title: "Stop", job })} />
+    <UploadStatus uploads={uploads} />
     <KeyBar explorer={explorer} mobile={mobile} invoke={invoke} />
     {modal && <ModalDialog modal={modal} app={{
       ...dialog, config, setConfig, remotes, mobile, feed, refresh,
       place: current.place, overwrite: opts.overwrite, unmark: () => current.mark([]),
+      upload: uploads.add,
       preview: change => setPreview(old => ({ ...old, ...change })),
     }} />}
   </TipProvider></EvaShell>;

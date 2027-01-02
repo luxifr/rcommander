@@ -3,7 +3,7 @@ import { join as diskPath } from "node:path";
 import { randomUUID } from "node:crypto";
 import { atomicWrite, config, data } from "./config.ts";
 import { address, basename, isActive, join, retryable, type Job, type Place, type Transfer } from "./model.ts";
-import { execute } from "./rclone.ts";
+import { discard, execute } from "./rclone.ts";
 
 const journal = diskPath(data, "jobs.json");
 export let jobs: Job[] = existsSync(journal) ? JSON.parse(readFileSync(journal, "utf8")) : [];
@@ -64,6 +64,40 @@ const conflict = (a: Job, b: Job) =>
   changed(b).some(p => touched(a).some(q => overlaps(p, q)));
 
 const running = new Map<string, AbortController>();
+// Uploads run as long as the browser sends, and take no slot from the queue.
+const uploads = new Map<string, AbortController>();
+
+// Adds a job that the caller carries out itself, if its paths are free.
+export function begin(job: Job) {
+  // Browsers send a request again if the connection closes early, which would
+  // restart an upload that was just stopped.
+  if (jobs.some(other => other.id === job.id)) throw new Conflict("This upload was already received");
+  if (jobs.some(other => isActive(other) && conflict(other, job))) {
+    throw new Conflict(`In use by another operation: ${address(job.source)}`);
+  }
+  jobs.push(job);
+  try {
+    save();
+  } catch (err) {
+    jobs.pop();
+    throw err;
+  }
+  const controller = new AbortController();
+  uploads.set(job.id, controller);
+  return controller.signal;
+}
+
+export function settle(job: Job) {
+  delete job.stopping;
+  delete job.stats?.files;
+  delete job.stats?.transferring;
+  delete job.stats?.progressError;
+  job.finished = Date.now();
+  running.delete(job.id);
+  uploads.delete(job.id);
+  saveSoon();
+  drain();
+}
 async function run(job: Job) {
   const controller = new AbortController();
   running.set(job.id, controller);
@@ -83,13 +117,7 @@ async function run(job: Job) {
       job.errors.push(String(err));
     }
   }
-  delete job.stopping;
-  delete job.stats?.files;
-  delete job.stats?.transferring;
-  delete job.stats?.progressError;
-  job.finished = Date.now();
-  running.delete(job.id);
-  saveSoon();
+  settle(job);
 }
 
 // Starts queued jobs in order while there are free slots. One that shares
@@ -100,7 +128,7 @@ export function drain() {
   for (const job of jobs) {
     if (running.size >= config.values.parallelJobs) return;
     if (!isActive(job)) continue;
-    if (job.state === "queued" && !earlier.some(other => conflict(other, job))) void run(job).then(drain);
+    if (job.state === "queued" && !earlier.some(other => conflict(other, job))) void run(job);
     earlier.push(job);
   }
 }
@@ -113,7 +141,7 @@ export function stop(ids: Set<string>) {
   for (const job of active) {
     if (job.state === "running") {
       job.stopping = true;
-      running.get(job.id)?.abort();
+      (running.get(job.id) ?? uploads.get(job.id))?.abort();
       revision++;
     }
   }
@@ -180,6 +208,11 @@ export function recover() {
       job.errors.push("Server interrupted. Check destination before retrying.");
       delete job.stopping;
       saveSoon();
+    }
+    if (job.partial) {
+      const partial = { remote: job.source.remote, path: job.partial };
+      discard(partial).then(() => { delete job.partial; saveSoon(); },
+        err => console.error(`Could not remove ${address(partial)}: ${err}`));
     }
   }
   drain();

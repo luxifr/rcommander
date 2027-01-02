@@ -71,7 +71,8 @@ Behind a reverse proxy, see [deployment](deployment.md#authentication-and-networ
 
 ## Dialog defaults and API requests
 
-`overwrite` and `transfers` set the starting choices in Copy and Move dialogs.
+`overwrite` and `transfers` set the starting choices in Copy and Move dialogs;
+`overwrite` also applies to the Upload dialog.
 The dialog's choices are saved with the queued job without changing settings.
 Requests to `/api/transfer` may include an `overwrite` boolean and a `transfers`
 integer from 1 to 64; omitted values use the effective configured defaults.

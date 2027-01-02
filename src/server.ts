@@ -4,6 +4,7 @@ import { z } from "zod";
 import { bookmarks, changeBookmark, config, saveConfig } from "./config.ts";
 import { checkHost } from "./hosts.ts";
 import { download } from "./download.ts";
+import { upload } from "./upload.ts";
 import { acknowledge, clearHistory, Conflict, drain, enqueue, jobs, plan, recover, retry, revision, stop } from "./jobs.ts";
 import { bookmark, brief, filename, isFlagged, location, source, summarize, transfer, type Job, type Place } from "./model.ts";
 import { preflight } from "./preflight.ts";
@@ -14,8 +15,10 @@ app.disable("x-powered-by");
 app.use(checkHost);
 app.use("/api", express.json({ limit: "2mb" }), (req, res, next) => {
   res.set("Cache-Control", "no-store");
-  if (req.method !== "GET" && !req.is("application/json")) {
-    res.status(415).json({ error: "Expected application/json" });
+  // Neither type can be sent by another website without permission it never gets.
+  const type = req.method === "PUT" && req.path === "/upload" ? "application/octet-stream" : "application/json";
+  if (req.method !== "GET" && req.headers["content-type"]?.split(";")[0] !== type) {
+    res.status(415).json({ error: `Expected ${type}` });
     return;
   }
   next();
@@ -62,6 +65,7 @@ app.get("/api/download", download(async query => {
   await verify(place);
   return place;
 }));
+app.put("/api/upload", upload(file => verify(file)));
 app.post("/api/mkdir", async (req, res) => {
   const place = source.parse(req.body);
   await verify(place);
@@ -160,7 +164,9 @@ app.use(express.static(join(import.meta.dirname, "../web")));
 const port = Number(process.env.PORT || 8787);
 const host = process.env.HOST || "127.0.0.1";
 await startDaemon();
-app.listen(port, host, () => {
+const server = app.listen(port, host, () => {
   recover();
   console.log(`RCommander: http://${host}:${port}`);
 });
+// Large uploads take longer than Node's five minutes for a whole request.
+server.requestTimeout = 0;

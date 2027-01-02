@@ -36,7 +36,8 @@ export function RetryAllDialog({ modal: { jobs }, app }: DialogProps<"Retry all"
 export function StopAllDialog({ modal: { jobs }, app }: DialogProps<"Stop all">) {
   return <>
     <p>Stop {jobs.length} running and queued operations? This includes work queued from other browsers.</p>
-    <p>Changes already made are kept, including finished files. Each job can be retried from the history.</p>
+    <p>Changes already made are kept, including finished files. Each job can be retried from the history,
+      except uploads, which have to be started again.</p>
     <Confirm danger busy={app.busy} cancelLabel="Keep going" cancel={() => app.show({ title: "History" })}
       confirm={() => app.submit(() => api("jobs/stop", { ids: ids(jobs) }))}>Confirm stop all</Confirm>
   </>;
@@ -46,7 +47,9 @@ export function StopDialog({ modal: { job }, app }: DialogProps<"Stop">) {
   return <>
     <h3>{job.action} · {address(job.source)}</h3>
     {job.target && <p>To {address(job.target)}</p>}
-    <p>Changes already made are kept, including finished files. You can retry from the history. Other queued jobs continue.</p>
+    <p>{job.action === "upload"
+      ? "The file is discarded. To retry, upload it again. Other queued jobs continue."
+      : "Changes already made are kept, including finished files. You can retry from the history. Other queued jobs continue."}</p>
     <Confirm danger busy={app.busy} cancelLabel="Keep going" cancel={() => app.show()}
       confirm={() => app.submit(() => api(`jobs/${job.id}/stop`, {}))}>Confirm stop</Confirm>
   </>;

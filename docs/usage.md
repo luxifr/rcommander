@@ -28,6 +28,22 @@ from the source.
 
 Use the app's Help panel for controls and shortcuts.
 
+## Upload
+
+Use the upload button above a pane, or drop files from your computer onto it.
+Before anything is sent, RCommander lists files that already exist; the
+**Overwrite existing files** switch decides whether they are replaced or
+skipped. Folders cannot be uploaded yet.
+
+Files are sent one after another, and the server passes them on to the remote
+without storing them. Each file is written under a temporary name ending in
+`.part` and renamed when complete, so an upload that breaks off leaves an
+existing file as it was.
+
+Closing or reloading the tab stops the upload and drops the waiting files.
+Uploads appear in the transfer history, where they can be stopped. To retry
+one, choose the file again.
+
 ## Download
 
 Select one file and choose **Download** (F2), or use the button in its preview.

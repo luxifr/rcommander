@@ -1,12 +1,15 @@
-import { spawn } from "node:child_process";
+import { spawn, type ChildProcess } from "node:child_process";
 import { existsSync, mkdtempSync, rmdirSync, rmSync } from "node:fs";
 import { request, type IncomingHttpHeaders, type IncomingMessage } from "node:http";
 import { tmpdir } from "node:os";
 import { join as diskPath } from "node:path";
+import { finished, type Readable } from "node:stream";
 import { setTimeout as wait } from "node:timers/promises";
 import { address, basename, join, type ActiveFile, type Entry, type Job, type Place, type Stats, type TransferFile } from "./model.ts";
 
 let socketPath: string;
+// rclone processes that are receiving an upload.
+const receiving = new Set<ChildProcess>();
 
 // rclone answered with an error, as opposed to the request not getting through.
 export class RcError extends Error {
@@ -25,6 +28,7 @@ export async function startDaemon() {
   ], { stdio: "inherit" });
   process.on("exit", () => {
     child.kill();
+    for (const upload of receiving) upload.kill("SIGKILL");
     rmSync(socketPath, { force: true });
     rmdirSync(directory);
   });
@@ -76,6 +80,45 @@ export function serve(place: Place, method: string, headers: IncomingHttpHeaders
 }
 
 export const params = (place: Place) => ({ fs: `${place.remote}:`, remote: place.path });
+
+export async function stat(place: Place) {
+  return (await rc<{ item: Item | null }>("operations/stat", params(place))).item;
+}
+
+// Writes exactly size bytes of body to a new file. Knowing the size, rclone
+// passes them on without buffering the file. It is killed if the body breaks
+// off, because ending its input would make a short file look complete.
+export function write(place: Place, body: Readable, size: number, retries: number, signal: AbortSignal) {
+  signal.throwIfAborted();
+  const child = spawn("rclone", [
+    "rcat", "--size", String(size), "--low-level-retries", String(retries), "--ask-password=false", address(place),
+  ], { stdio: ["pipe", "ignore", "pipe"] });
+  receiving.add(child);
+  let log = "";
+  child.stderr.on("data", chunk => { log = (log + chunk).slice(-2000); });
+  // Reported by the exit code.
+  child.stdin.on("error", () => {});
+  const kill = () => child.kill("SIGKILL");
+  signal.addEventListener("abort", kill);
+  const unwatch = finished(body, err => { if (err) kill(); });
+  body.pipe(child.stdin);
+  return new Promise<void>((resolve, reject) => {
+    child.on("error", reject);
+    child.on("close", code => {
+      receiving.delete(child);
+      signal.removeEventListener("abort", kill);
+      unwatch();
+      body.unpipe(child.stdin);
+      if (code === 0) resolve();
+      else reject(new RcError(log.trim().split("\n").at(-1) || "The upload broke off"));
+    });
+  });
+}
+
+// Removes what an unfinished upload left behind, if anything.
+export async function discard(place: Place) {
+  if (await stat(place)) await rc("operations/deletefile", params(place));
+}
 export async function remotes() {
   return (await rc<{ remotes: string[] }>("config/listremotes")).remotes ?? [];
 }
